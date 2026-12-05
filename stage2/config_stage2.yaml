@@ -1,0 +1,62 @@
+experiment:
+  project: "dino_autoencoder"
+  name: "stage2_gan_training"
+  output_dir: "./output_gan_tau55"
+
+model:
+  dino_embedding_dim: 1024 
+  d_hat: 1024 
+
+decoder:
+  in_channels: 3
+  latent_channels: ${model.dino_embedding_dim}
+  width_list: [256, 512, 512, 1024, 1024]
+  depth_list: [5, 5, 3, 3, 3]
+  block_type: [ResBlock, ResBlock, ResBlock, EViT_GLU, EViT_GLU]
+  norm: "trms2d"
+  act: "silu"
+  in_shortcut: "duplicating"
+  upsample_block_type: "InterpolateConv"
+  upsample_match_channel: True
+  upsample_shortcut: "duplicating"
+  out_norm: "trms2d"
+  out_act: "relu"
+
+training:
+  optimizer:
+    name: 'AdamW'
+    scheduler: 'none'
+    start_lr: 1e-6
+    end_lr: 1e-6
+    weight_decay: 0.0
+    betas: [0.9, 0.9]
+  learning_rate: 1e-4 # Decoder Base LR
+  batch_size: 512
+  num_workers: 32
+  epochs: 100
+  max_training_step: 300_000 
+  gradient_accumulation_steps: 2
+  mixed_precision: "bf16" #, "fp16", "bf16"
+  enable_wandb: True
+  checkpoint_every_n_steps: 200
+  log_reconstruction_every_n_steps: 1000
+  train_decoder_head_only: False
+  disc_start: 5000      
+  start_d_epoch: 2     
+  start_adv_epoch: 2
+
+losses:
+  perceptual_weight: 1.0
+  reconstruction_weight: 1.0
+  feature_preservation_weight: 0. 
+  cosine_similiarity_weight: 0.
+  disc_weight: 0.5                   
+  l1_weight: 1.0                    
+  lpips_weight: 1.0                
+dino:
+  repo_path: "./dinov3"
+  model_name: "dinov3_vitl16"
+  weights_path: "./dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth"
+
+dataset:
+  name: "ILSVRC/imagenet-1k"
