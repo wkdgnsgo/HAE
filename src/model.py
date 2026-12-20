@@ -1,15 +1,9 @@
 # ==============================================================================
-# DINO-SAE: Autoencoder Module
+# Hyperspherical Autoencoder (HAE): Autoencoder Module
 #
-# This script implements the Autoencoder component for the DINO-SAE project.
-#
-# Acknowledgements:
-# A significant portion of this code is heavily referenced from the EfficientViT
-# GitHub repository.
-#
-# Reference URL: 
-# https://github.com/dc-ai-projects/DC-Gen 
-# https://github.com/mit-han-lab/efficientvit?tab=readme-ov-file
+# Decoder components are adapted from EfficientViT / DC-AE:
+# - https://github.com/dc-ai-projects/DC-Gen
+# - https://github.com/mit-han-lab/efficientvit
 # ==============================================================================
 
 
@@ -269,9 +263,7 @@ def build_block(block_type: str, in_channels: int, out_channels: int, norm: Opti
             raise ImportError("`efficientvit` is not installed. Please install it to use the 'EViT_GLU' block type.")
         assert in_channels == out_channels
         
-        # If norm is trms2d, use our new PyTorch-native RMSNorm2d to avoid Triton.
-        # Our environment couldn't handle Triton package.
-        # Otherwise, pass the norm string to the block.
+        # Use PyTorch-native RMSNorm2d for 'trms2d' to avoid an external Triton dependency.
         if norm == "trms2d":
             norm_layer = RMSNorm2d(in_channels)
         else:
@@ -429,7 +421,7 @@ class DCAE_Decoder(nn.Module):
         return x
 
 # ====================================================================================
-# Top-level model for our project
+# Autoencoder and Hierarchical Convolutional Patch Embedding (HCPE)
 # ====================================================================================
 
 class CnnPatchEmbed(nn.Module):
@@ -481,7 +473,7 @@ class DINOSphericalAutoencoder(nn.Module):
 
         self.dino_model.load_state_dict(torch.load(dino_cfg.weights_path, map_location="cpu"))
         
-        # 2. Create our new CNN-based patch embedder
+        # 2. Initialize the CNN-based patch embedding
         dino_embedding_dim = self.dino_model.embed_dim
         print(f"[DEBUG] Fetched dino_model.embed_dim: {dino_embedding_dim}")
         new_patch_embed = CnnPatchEmbed(embed_dim=dino_embedding_dim)
@@ -508,7 +500,6 @@ class DINOSphericalAutoencoder(nn.Module):
         decoder_input = patch_tokens.permute(0, 2, 1).contiguous().reshape(B, C, H, W)
 
 
-        # 3. Decode
         reconstructed_image = self.decode(decoder_input)
         
         return reconstructed_image, patch_tokens

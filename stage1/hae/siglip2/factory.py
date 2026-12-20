@@ -30,7 +30,7 @@ def encoder_config(model_config: dict) -> dict:
 
 
 def resolve_arch(encoder: dict) -> Siglip2VisionArch:
-    """Inline ``arch`` wins; otherwise read the Hugging Face ``config.json`` next to the weights."""
+    """Use inline ``arch`` when provided; otherwise read the Hugging Face ``config.json`` next to the weights."""
     inline = encoder.get("arch")
     if inline:
         if not isinstance(inline, dict):

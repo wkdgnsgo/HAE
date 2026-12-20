@@ -1,10 +1,11 @@
 # Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation
 
+[![ICLR 2027](https://img.shields.io/badge/ICLR-2027-4b44ce.svg)](https://arxiv.org/abs/2601.22904)
 [![arXiv](https://img.shields.io/badge/arXiv-2601.22904-b31b1b.svg)](https://arxiv.org/abs/2601.22904)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-HAE-yellow)](https://huggingface.co/wkdgnsgo/hae)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-Official implementation of the paper **"Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation"** (HAE).
+Official implementation of **"Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation"** (HAE), **accepted to ICLR 2027**.
 
 Hun Chang, Byunghee Cha, Jong Chul Ye
 
@@ -20,7 +21,8 @@ Hun Chang, Byunghee Cha, Jong Chul Ye
 - [Results](#results)
 - [Repository](#repository)
 - [Pretrained Weights](#pretrained-weights)
-- [Autoencoder Training](#autoencoder-training-stage1)
+- [Stage 1: Autoencoder Training (`stage1/`)](#stage-1-autoencoder-training-stage1)
+- [Stage 2: Riemannian Flow Matching Training (`stage2/`)](#stage-2-riemannian-flow-matching-training-stage2)
 - [Citation](#citation)
 - [Acknowledgement](#acknowledgement)
 - [License](#license)
@@ -29,7 +31,9 @@ Hun Chang, Byunghee Cha, Jong Chul Ye
 
 | Date       | Description                                                                                 |
 | :--------- | :------------------------------------------------------------------------------------------ |
-| 2026.11.14 | Released the autoencoder training and evaluation code (`stage1/`) and pretrained weights.   |
+| 2026.12    | Paper accepted to **ICLR 2027**.                                                            |
+| 2026.12.05 | Released Stage 2 Riemannian Flow Matching DiT training and evaluation code (`stage2/`).     |
+| 2026.11.14 | Released Stage 1 autoencoder training and evaluation code (`stage1/`) and pretrained weights. |
 | 2026.05.09 | Paper revised on arXiv (v2) and retitled from DINO-SAE to Hyperspherical Autoencoder (HAE). |
 | 2026.01.30 | Paper available on arXiv.                                                                   |
 
@@ -63,8 +67,9 @@ Please refer to the [paper](https://arxiv.org/abs/2601.22904) for full compariso
 
 | Path | Content |
 | :--- | :--- |
-| [`stage1/`](./stage1) | Autoencoder (HAE) training and evaluation: HCPE + directional feature alignment, then DinoDisc GAN |
-| [`src/efficientvit/`](./src/efficientvit) | DC-AE / EfficientViT components |
+| [`stage1/`](./stage1) | **Stage 1 — Autoencoder (HAE):** HCPE + directional feature alignment and DinoDisc adversarial decoder training/evaluation |
+| [`stage2/`](./stage2) | **Stage 2 — Generative Modeling (Riemannian Flow Matching):** LightningDiT / DDT training, latent caching, Auto-Guidance, and gFID evaluation |
+| [`src/efficientvit/`](./src/efficientvit) | Bundled DC-AE / EfficientViT decoder components |
 
 ## Pretrained Weights
 
@@ -73,52 +78,193 @@ Weights are hosted on Hugging Face: [wkdgnsgo/hae](https://huggingface.co/wkdgns
 | File | Content |
 | :--- | :--- |
 | `hae_no_smoothing.pt`, `hae_smoothing.pt` | HAE autoencoder (DINOv3 ViT-L/16 + HCPE + decoder), without and with smoothing |
-| `0000550_ema0995.pt`, `0001000_qknorm_ema.pt` | Generation model (LightningDiT) checkpoints |
+| `0000550_ema0995.pt`, `0001000_qknorm_ema.pt` | Stage 2 generation model (LightningDiT-XL/1) checkpoints |
 
-The autoencoder files load directly with the code in `stage1/`; see
-[Pretrained weights](./stage1/README.md#pretrained-weights).
+The autoencoder checkpoints load directly with the code in `stage1/` (see [Stage 1 pretrained weights](./stage1/README.md#pretrained-weights)), and the LightningDiT checkpoints evaluate with `stage2/` (see [`stage2/README.md`](./stage2/README.md)).
 
-## Autoencoder Training (`stage1/`)
+## Stage 1: Autoencoder Training (`stage1/`)
 
-The autoencoder is trained in two steps. Setup, data layout, evaluation and every option are described in
-[`stage1/README.md`](./stage1/README.md).
+Stage 1 trains the HAE autoencoder in two progressive phases: (1) joint HCPE + decoder training with directional feature alignment, followed by (2) decoder-only adversarial refinement with DinoDisc. Full setup details, directory layout, and configuration overrides are documented in [`stage1/README.md`](./stage1/README.md).
+
+### 1. Setup
+
+Place ImageNet-1K under `stage1/data/imagenet/{train,val}` and the pretrained backbone weights (`dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth` and `dino_deitsmall8_pretrain.pth`) under `stage1/weights/` (or override paths in `stage1/configs/base.yaml`).
 
 ```bash
 cd stage1
 pip install -r requirements.txt
 git clone https://github.com/facebookresearch/dinov3.git vendor/dinov3
 python scripts/prepare_perceptual.py --fid
+```
 
-# Stage 1: HCPE + decoder, L1 + LPIPS + directional (cosine) alignment, 25 epochs
+### 2. Training Commands
+
+```bash
+# Phase 1 (Alignment): train HCPE + DC-AE decoder with L1 + LPIPS + directional (cosine) alignment (25 epochs)
 GPUS=0,1,2,3 scripts/train.sh configs/stage1_alignment.yaml
 
-# Stage 2: decoder-only DinoDisc GAN, 10 epochs, from the EMA weights of Stage 1
+# Phase 2 (GAN refinement): freeze encoder + HCPE, fine-tune decoder with DinoDisc GAN (10 epochs, initialized from Phase 1 EMA)
 GPUS=0,1,2,3 scripts/train.sh configs/stage2_gan.yaml
 ```
 
-| Step | Trains | Learning rate | Adam betas | Length |
-| :--- | :--- | :--- | :--- | :--- |
-| Stage 1, epochs 0 – 3 | HCPE + decoder | 1e-5 | (0.9, 0.999) | 3 epochs |
-| Stage 1, epochs 3 – 25 | HCPE + decoder | 1e-4 | (0.9, 0.9) | 22 epochs |
-| Stage 2 (GAN) | decoder | 5.4e-5 (G and D) | (0.5, 0.9) | 10 epochs |
+`global_batch_size` (512) equals `micro_batch_size` × GPUs × gradient accumulation (derived automatically). To reduce per-GPU memory usage, set `MICRO`:
 
-Global batch 512 on ImageNet-1k at 256 × 256; EMA decay 0.999 (Stage 1) and 0.9975 (Stage 2).
+```bash
+GPUS=0,1,2,3,4,5,6,7 MICRO=16 scripts/train.sh configs/stage1_alignment.yaml
 
-**HCPE warmup (optional).** Encoders that are sensitive to their patch embedding, such as SigLIP2 or DINOv2,
-need the HCPE to be warmed up before Stage 1: it is first fitted to the output of the encoder's original patch
-embedding for about 2 epochs (10k updates at batch 256). Enable it with
-`--set training.hcpe_warmup.epochs=2`; see [HCPE warmup](./stage1/README.md#hcpe-warmup).
+# Exact resume from the latest checkpoint
+GPUS=0,1,2,3 scripts/train.sh configs/stage1_alignment.yaml --resume runs/stage1_alignment/checkpoint_last.pt
+```
+
+| Phase | Trains | Learning rate | Adam betas | Length | EMA decay |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Alignment, epochs 0 – 3 | HCPE + decoder | 1e-5 | (0.9, 0.999) | 3 epochs | 0.999 |
+| Alignment, epochs 3 – 25 | HCPE + decoder | 1e-4 | (0.9, 0.9) | 22 epochs | 0.999 |
+| GAN refinement | decoder | 5.4e-5 (G and D) | (0.5, 0.9) | 10 epochs | 0.9975 |
+
+**HCPE warmup (optional).** Backbones sensitive to input patch-embedding perturbations (e.g., SigLIP2 or DINOv2) benefit from distilling the original patchify layer into HCPE for 2 epochs before Phase 1:
+
+```bash
+GPUS=0,1,2,3 scripts/train.sh configs/stage1_alignment.yaml --set training.hcpe_warmup.epochs=2
+```
+
+### 3. Reconstruction Evaluation
+
+```bash
+python -m hae.evaluate --config configs/stage2_gan.yaml \
+    --checkpoint runs/stage2_gan/checkpoint_last.pt --weights ema \
+    --data-root data/imagenet/val --device cuda --batch-size 64 --num-workers 8 \
+    --lpips --ssim --rfid --real-stats reports/val_real_stats.npz \
+    --output-dir reports/stage2_gan
+```
+
+## Stage 2: Riemannian Flow Matching Training (`stage2/`)
+
+Stage 2 trains a Diffusion Transformer (`LightningDiT-XL/1` or `DDT-XL/1` with QK-Norm, RoPE, RMSNorm, and SwiGLU) directly on the HAE hyperspherical latent manifold using Riemannian Flow Matching (RFM). Latents are normalized onto a sphere of radius $R = 32$ with geodesic (SLERP) interpolation, tangent-space velocity matching, radial regularization ($\lambda_{\text{radial}} = 0.1$), and logit-normal timestep sampling (shift $\alpha = 8$). See [`stage2/README.md`](./stage2/README.md) for complete documentation.
+
+### 1. Setup
+
+From the repository root, install dependencies, prepare external model modules (`dinov3` and `LightningDiT`), and configure the dataset and Stage 1 HAE checkpoint paths in `stage2/config_stage2.yaml`, `stage2/data_local.py`, and the Stage 2 scripts (`VAE_CKPT`, `TRAIN_ROOT`, `REF_NPZ`):
+
+```bash
+pip install -r requirements.txt
+cd stage2
+git clone https://github.com/facebookresearch/dinov3.git ./dinov3
+git clone https://github.com/hustvl/LightningDiT.git ./LightningDiT
+export PYTHONPATH="$(pwd)/../src:$(pwd)/LightningDiT:$(pwd):${PYTHONPATH:-}"
+```
+
+### 2. Optional: Precompute HAE Latent Cache
+
+To avoid re-encoding ImageNet-1K through the frozen HAE encoder every epoch, precompute raw and horizontally flipped fp16 latents across GPUs:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 python build_latent_cache.py \
+    --cache-dir /path/to/latent_cache_train \
+    --world 4 --image-size 256 --batch-size 512 --num-workers 16
+```
+
+### 3. Training Commands
+
+```bash
+# Train 256x256 LightningDiT-XL/1 with QK-Norm and Riemannian Flow Matching (on-the-fly encoding, global batch 1024, bf16)
+CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
+    --num_processes 4 --num_machines 1 --machine_rank 0 \
+    --mixed_precision bf16 --dynamo_backend no \
+    train_dit_riemann_qknorm.py \
+    --model LightningDiT-XL/1 \
+    --image-size 256 \
+    --lambda-radial 0.1 \
+    --batch-size 1024 --num-accumulations 1 \
+    --epochs 1000 --num-workers 10 \
+    --config config_stage2.yaml
+
+# Train from the precomputed HAE latent cache (pass --latent-cache to skip encoder forward passes)
+CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
+    --num_processes 4 --num_machines 1 --machine_rank 0 \
+    --mixed_precision bf16 --dynamo_backend no \
+    train_dit_riemann_qknorm.py \
+    --model LightningDiT-XL/1 \
+    --latent-cache /path/to/latent_cache_train \
+    --lambda-radial 0.1 \
+    --batch-size 1024 --num-accumulations 1 \
+    --epochs 1000 --num-workers 10
+
+# Train DDT-XL/1 with QK-Norm and Riemannian Flow Matching
+CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
+    --num_processes 4 --num_machines 1 --machine_rank 0 \
+    --mixed_precision bf16 --dynamo_backend no \
+    train_ddt_riemann_qknorm.py \
+    --model DDT-XL/1 \
+    --latent-cache /path/to/latent_cache_train \
+    --batch-size 1024 --num-accumulations 2 \
+    --epochs 80 --num-workers 10
+
+# Train weak model (LightningDiT-S/1, 20 epochs) for Auto-Guidance
+CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
+    --num_processes 4 --num_machines 1 --machine_rank 0 \
+    --mixed_precision bf16 --dynamo_backend no \
+    train_dit_riemann_qknorm.py \
+    --model LightningDiT-S/1 \
+    --latent-cache /path/to/latent_cache_train \
+    --lambda-radial 0.1 \
+    --batch-size 1024 --num-accumulations 1 \
+    --epochs 20 --num-workers 10
+
+# 512x512 high-resolution training (on-the-fly HAE encoding, gradient accumulation = 4)
+CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
+    --num_processes 4 --num_machines 1 --machine_rank 0 \
+    --mixed_precision bf16 --dynamo_backend no \
+    train_dit_riemann_qknorm.py \
+    --model LightningDiT-XL/1 \
+    --image-size 512 \
+    --lambda-radial 0.1 \
+    --batch-size 1024 --num-accumulations 4 \
+    --epochs 80 --num-workers 10
+```
+
+| Setting | Value |
+| :--- | :--- |
+| Backbone | `LightningDiT-XL/1` (or `DDT-XL/1`) with QK-Norm, RoPE, RMSNorm, SwiGLU |
+| Latent manifold | Hypersphere radius $R = 32$ (training), decoded at scale $s = 14$ |
+| Objective | Geodesic tangent velocity MSE + $0.1 \times$ radial penalty |
+| Timestep distribution | Logit-normal with time shift $\alpha = 8$ |
+| Optimizer & EMA | AdamW (`lr = 2e-4`, `betas = (0.9, 0.95)`, `weight_decay = 0`), EMA decay `0.9995`, global batch `1024` |
+
+### 4. Sampling and gFID Evaluation
+
+```bash
+# Unguided 50k gFID evaluation (50 samples/class x 1,000 classes)
+python eval_dit_qknorm.py \
+    --ckpt /path/to/0001000_qknorm_ema.pt \
+    --model LightningDiT-XL/1 \
+    --image-size 256 --num-steps 50 --num-gpus 4
+
+# Auto-Guidance 50k gFID evaluation with LightningDiT-S/1 weak model
+python eval_dit_ag.py \
+    --ckpt /path/to/0001000_qknorm_ema.pt \
+    --weak-ckpt /path/to/0000020_ema0995.pt \
+    --model LightningDiT-XL/1 --weak_model LightningDiT-S/1 \
+    --ag-scale 1.1 --samples-per-class 50 --image-size 256 --num-gpus 4
+
+# Class-conditional image sampling (with Auto-Guidance)
+python inference_ag.py \
+    --ckpt /path/to/strong_ckpt.pt \
+    --weak_ckpt /path/to/weak_ckpt.pt \
+    --vae_ckpt /path/to/hae_ckpt.pt \
+    --ag_scale 1.4 --num_steps 50 --bf16 --outdir inference_outputs
+```
 
 ## Citation
 
-If you find this work useful for your research, please cite our paper:
+If you find this work useful for your research, please cite our ICLR 2027 paper:
 
 ```bibtex
-@article{chang2026hae,
-  title   = {Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation},
-  author  = {Chang, Hun and Cha, Byunghee and Ye, Jong Chul},
-  journal = {arXiv preprint arXiv:2601.22904},
-  year    = {2026}
+@inproceedings{chang2027hae,
+  title     = {Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation},
+  author    = {Chang, Hun and Cha, Byunghee and Ye, Jong Chul},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2027}
 }
 ```
 
@@ -126,14 +272,14 @@ If you find this work useful for your research, please cite our paper:
 
 This project is built upon the following open-source projects. We thank the authors for making their code and models available.
 
-- **[RAE](https://github.com/bytetriper/RAE)**: The DinoDisc discriminator and adversarial decoder training in Stage 2, and the ADM-style center-crop evaluation protocol, follow the RAE codebase.
-- **[DC-AE](https://github.com/mit-han-lab/efficientvit)** ([DC-Gen](https://github.com/dc-ai-projects/DC-Gen)): The decoder and the EfficientViT blocks in `stage1/hae/models/` are derived from the DC-AE implementation, and `src/efficientvit/` is bundled from the EfficientViT repository.
-- **[VA-VAE / LightningDiT](https://github.com/hustvl/LightningDiT)**: LightningDiT is used as the diffusion backbone of the generation model, and VA-VAE serves as a baseline.
+- **[RAE](https://github.com/bytetriper/RAE)**: The DinoDisc discriminator and adversarial decoder training in Stage 1, the DDT architecture in Stage 2, and the ADM-style center-crop evaluation protocol follow the RAE codebase.
+- **[DC-AE](https://github.com/mit-han-lab/efficientvit)** ([DC-Gen](https://github.com/dc-ai-projects/DC-Gen)): The decoder and EfficientViT blocks in `stage1/hae/models/` and `stage2/model.py` are derived from the DC-AE implementation, and `src/efficientvit/` is bundled from the EfficientViT repository.
+- **[VA-VAE / LightningDiT](https://github.com/hustvl/LightningDiT)**: LightningDiT is used as the diffusion backbone of the Stage 2 generation model, and VA-VAE serves as a baseline.
 - **[DINOv3](https://github.com/facebookresearch/dinov3)**: The pretrained DINOv3 ViT-L/16 is the frozen encoder backbone.
 - **[DINO](https://github.com/facebookresearch/dino)**: The pretrained DINO ViT-S/8 is the frozen backbone of the discriminator.
 - **[SigLIP2](https://huggingface.co/google/siglip2-large-patch16-256)**: The optional SigLIP2 vision tower in `stage1/hae/siglip2/` mirrors the Hugging Face `transformers` implementation.
-- **[LPIPS](https://github.com/richzhang/PerceptualSimilarity)** and **[pytorch-fid](https://github.com/mseitzer/pytorch-fid)**: Perceptual loss and rFID evaluation.
-- **[guided-diffusion](https://github.com/openai/guided-diffusion)**: The `adm_center_crop` preprocessing.
+- **[LPIPS](https://github.com/richzhang/PerceptualSimilarity)** and **[pytorch-fid](https://github.com/mseitzer/pytorch-fid)**: Perceptual loss, rFID, and gFID evaluation.
+- **[guided-diffusion](https://github.com/openai/guided-diffusion)**: The `adm_center_crop` preprocessing and ImageNet FID reference statistics.
 
 The bundled `src/efficientvit/` package additionally contains code derived from [DiT](https://github.com/facebookresearch/DiT), [SiT](https://github.com/willisma/SiT), [U-ViT](https://github.com/baofff/U-ViT), [improved-diffusion](https://github.com/openai/improved-diffusion), [GLIDE](https://github.com/openai/glide-text2im), and [Segment Anything](https://github.com/facebookresearch/segment-anything).
 

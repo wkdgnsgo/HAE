@@ -1,6 +1,6 @@
 # HAE Stage 1: Autoencoder Training
 
-Training and evaluation code for the Hyperspherical Autoencoder (HAE): a frozen vision foundation model
+Training and evaluation code for **Stage 1** of the **ICLR 2027** paper **"Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation"** (HAE): a frozen vision foundation model
 (DINOv3 ViT-L/16) whose patch embedding is replaced by the Hierarchical Convolutional Patch Embedding (HCPE),
 followed by a DC-AE decoder.
 
