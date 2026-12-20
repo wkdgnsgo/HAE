@@ -1,6 +1,6 @@
 #!/bin/bash
-# Auto-guidance weak-checkpoint x scale grid (10k samples, for ranking).
-# Weak degradation level is the key auto-guidance knob (Karras et al.).
+# Grid sweep over weak-model checkpoint epochs and Auto-Guidance scales (10k samples per point)
+# following Karras et al. prior to full 50k-sample evaluation (run_ag_weak_final.sh).
 cd /path/to/data_root/dinov3_autoencoder
 PY=python
 STRONG=dit_results/012-LightningDiT-XL-1-riemann-qknorm/checkpoints/0001000_ema0995.pt

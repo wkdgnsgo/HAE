@@ -1,8 +1,5 @@
-"""Protocol check for rFID:
-1) dump ImageNet-val originals center-cropped at 256/512 (same preprocessing as recon_fid.py)
-2) paper-protocol rFID = FID(reconstructions, val originals)  [what AE papers report]
-3) offset proof = FID(val originals, ADM VIRTUAL reference)   [nonzero even for a perfect AE]
-Reuses the 50k recon dirs already saved by recon_fid.py."""
+"""Compare validation-set rFID (reconstructions vs. center-cropped validation images) against
+ADM reference-statistics rFID at 256x256 and 512x512, reusing reconstruction directories from recon_fid.py."""
 import os, argparse
 import torch
 from PIL import Image

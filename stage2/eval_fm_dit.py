@@ -125,7 +125,7 @@ def worker(rank, world_size, args, out_dir):
 
 def main(args):
 
-    # How many GPUs?
+    # Determine GPU count
     if args.num_gpus is None:
         world_size = torch.cuda.device_count()
     else:

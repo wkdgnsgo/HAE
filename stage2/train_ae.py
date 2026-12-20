@@ -212,8 +212,7 @@ def main():
                 images_norm = (images * 2) - 1 
                 images_imagenet_norm = imagenet_norm(images)
 
-                # =========================================================
-                # =========================================================
+                # Generator step
                 for param in discriminator.parameters():
                     param.requires_grad = False
 
@@ -237,8 +236,6 @@ def main():
                     last_layer = accelerator.unwrap_model(model).decoder.project_out.op_list[-1].conv.weight
                     
                     lambda_gan = compute_adaptive_weight(loss_l1, loss_gan_g, last_layer, accelerator)
-                    # -------------------------
-                    
                     loss_g_total = loss_rec + (config.losses.disc_weight * lambda_gan * loss_gan_g)
                 else:
                     loss_g_total = loss_rec
@@ -247,8 +244,7 @@ def main():
                 accelerator.backward(loss_g_total)
                 optimizer_g.step()
                 optimizer_g.zero_grad()
-                # =========================================================
-                # =========================================================
+                # Discriminator step
                 if is_d_active:
                     for param in discriminator.parameters():
                         param.requires_grad = True
@@ -280,8 +276,7 @@ def main():
                 else:
                     loss_d = torch.tensor(0.0, device=accelerator.device)
 
-            # =========================================================
-            # =========================================================
+            # EMA update and logging
             if accelerator.sync_gradients:
                 global_step += 1
                 ema_model.update(accelerator.unwrap_model(model))

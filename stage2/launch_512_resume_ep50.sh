@@ -1,6 +1,6 @@
 #!/bin/bash
-# Resume 512 XL/1 training from the ep50 checkpoint to ep80.
-# Post-resume checkpoints (ep60/70/80) land in a NEW dir (idx auto-increment), per the script's design.
+# Resume 512x512 LightningDiT-XL/1 training from epoch 50 to epoch 80.
+# Resumed runs write checkpoints into a newly indexed experiment directory.
 set -e
 cd /path/to/data_root/dinov3_autoencoder
 export CUDA_VISIBLE_DEVICES=0,1,2,3

@@ -17,8 +17,6 @@ from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
 
 def main(args):
-    # ==========================================
-    # ==========================================
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
@@ -26,8 +24,7 @@ def main(args):
     os.makedirs(args.outdir, exist_ok=True)
     print(f"Starting VAE scale ablation inference. Output: {args.outdir}")
 
-    # ==========================================
-    # ==========================================
+    # Load models
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
     
@@ -57,11 +54,8 @@ def main(args):
     vae.load_state_dict(vae_state, strict=True)
     vae.eval().to(device)
 
-    # ==========================================
-    # ==========================================
-    
-    TRAIN_RADIUS = 32.0 
-    tiger_class = 207 # ImageNet 'tiger, Panthera tigris' class
+    TRAIN_RADIUS = 32.0
+    tiger_class = 207  # Target ImageNet class index
     
     y = torch.tensor([tiger_class], device=device, dtype=torch.long)
     
@@ -70,8 +64,7 @@ def main(args):
     
     print(f"Generating 1 Tiger image (Class: {tiger_class}) to test VAE scales...")
 
-    # ==========================================
-    # ==========================================
+    # Geodesic sampling
     with torch.no_grad():
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if args.bf16 else torch.float32):
             generated_latent = riemannian_heun_sampler(
@@ -83,8 +76,7 @@ def main(args):
                 heun=False,
             ).to(torch.float32)
 
-    # ==========================================
-    # ==========================================
+    # Decode across candidate latent scales
     target_scales = [8.0, 10.0, 14.0, 18.0, 20.0]
     labels = ["(a)", "(b)", "(c)", "(d)", "(e)"]
     decoded_images_list = []
@@ -97,8 +89,6 @@ def main(args):
             decoded_img = vae.decode(proj_latent)
             decoded_img = torch.clamp(decoded_img, 0, 1).squeeze(0) # [3, H, W]
             
-            # ---------------------------------------------------------
-            # ---------------------------------------------------------
             img_np = (decoded_img.permute(1, 2, 0).cpu().numpy() * 255).astype(np.uint8)
             
             h, w, c = img_np.shape

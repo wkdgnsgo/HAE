@@ -12,18 +12,18 @@ import math
 import torch.nn.functional as F
 from PIL import Image
 
-# Functions for caculating PSNR, SSIM
+# Reconstruction quality metrics (PSNR and SSIM)
 def psnr(A, ref):
-    from skimage.metrics import peak_signal_noise_ratio  # lazy: scikit-image only needed for PSNR/SSIM
+    from skimage.metrics import peak_signal_noise_ratio
     A = ((A.permute(0, 2, 3, 1))).clamp(0, 1).numpy()
     ref = ((ref.permute(0, 2, 3, 1))).clamp(0, 1).numpy()
     out = []
     for i in range(A.shape[0]):
         out.append(peak_signal_noise_ratio(ref[i], A[i]))
-    return out #np.mean(out)
+    return out
 
 def ssim(A, ref):
-    from skimage.metrics import structural_similarity  # lazy import
+    from skimage.metrics import structural_similarity
     print(ref.shape)
     A = ((A.permute(0, 2, 3, 1))).clamp(0, 1).numpy()
     ref = ((ref.permute(0, 2, 3, 1))).clamp(0, 1).numpy()
@@ -384,17 +384,3 @@ class DiffAug(object):
             BCHW = BCHW.mul(mask.unsqueeze(1))
         
         return BCHW
-    
-
-
-
-
-
-
-
-#     if schedule_type == "linear":
-
-
-#     elif schedule_type == "cosine":
-
-#     else:

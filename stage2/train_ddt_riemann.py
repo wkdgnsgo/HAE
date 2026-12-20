@@ -8,7 +8,6 @@
 A minimal training script for DiT using PyTorch DDP.
 """
 import torch
-# the first flag below was False when we tested this script but True makes A100 training a lot faster:
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 from accelerate import Accelerator
@@ -76,7 +75,6 @@ def update_ema(ema_model, model, decay=0.9995):
     model_params = OrderedDict(model.named_parameters())
 
     for name, param in model_params.items():
-        # TODO: Consider applying only to params that require_grad to avoid small numerical changes of pos_embed
         ema_params[name].mul_(decay).add_(param.data, alpha=1 - decay)
 
 
@@ -384,7 +382,6 @@ def main(args):
     unwrapped_model.blocks[-2].register_forward_hook(hook_fn_b29)
     unwrapped_model.blocks[-1].register_forward_hook(hook_fn_b30)
     unwrapped_model.final_layer.register_forward_hook(hook_fn_final)
-    # =================================================================
 
     TRAINING_RADIUS = 32.
     start_time = time()
@@ -468,8 +465,6 @@ def main(args):
                             }, step=train_steps)
                             
                             running_loss = 0
-                            # =================================================================
-                            
                             log_steps = 0
                             start_time = time()
                             
@@ -486,14 +481,12 @@ def main(args):
                 torch.save(checkpoint, checkpoint_path)
                 logger.info(f"Saved checkpoint to {checkpoint_path}")
 
-    model.eval()  # important! This disables randomized embedding dropout
-    # do any sampling/FID calculation/etc. with ema (or model) in eval mode ...
+    model.eval()  # Disable randomized embedding dropout
 
     logger.info("Done!")
 
 
 if __name__ == "__main__":
-    # Default args here will train DiT-XL/2 with the hyperparameters we used in our paper (except training iters).
     parser = argparse.ArgumentParser()
     parser.add_argument("--results-dir", type=str, default="dit_results")
     parser.add_argument("--model", type=str, default="DDT-XL/1")

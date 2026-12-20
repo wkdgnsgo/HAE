@@ -8,7 +8,6 @@
 A minimal training script for DiT using PyTorch DDP.
 """
 import torch
-# the first flag below was False when we tested this script but True makes A100 training a lot faster:
 torch.backends.cuda.matmul.allow_tf32 = True
 torch.backends.cudnn.allow_tf32 = True
 from accelerate import Accelerator
@@ -52,7 +51,6 @@ def update_ema(ema_model, model, decay=0.9995):
     model_params = OrderedDict(model.named_parameters())
 
     for name, param in model_params.items():
-        # TODO: Consider applying only to params that require_grad to avoid small numerical changes of pos_embed
         ema_params[name].mul_(decay).add_(param.data, alpha=1 - decay)
 
 
@@ -283,14 +281,15 @@ def main(args):
     total_decay_steps = max(decay_end_steps - flat_steps, 1)
 
     def lr_lambda(step: int) -> float:
-        # 1. Fast Warm-up (0 -> 1.0)
+        # 1. Linear warmup (0 -> 1.0)
         if step < warmup_steps:
             return (step + 1) / warmup_steps
             
+        # 2. Constant plateau
         if step < flat_steps:
             return 1.0 
             
-        # 3. Linear Decay (1.0 -> final_ratio)
+        # 3. Linear decay (1.0 -> final_ratio)
         if step >= decay_end_steps:
             return final_ratio
             
@@ -396,12 +395,11 @@ def main(args):
                     pred_radial = torch.sum(model_output * n_vec, dim=1, keepdim=True) * n_vec
                     pred_tangent = model_output - pred_radial
                     
-                    # F. Loss Calculation
+                    # Loss calculation
                     lambda_radial= 0.1
                     loss_mse = mean_flat((pred_tangent - target_tangent) ** 2).mean() 
                     loss_radial_penalty = mean_flat((pred_radial) ** 2).mean()
                     loss = loss_mse + (lambda_radial * loss_radial_penalty)
-                    # ---------------------------------------------------------
 
                 accelerator.backward(loss)
                 if accelerator.sync_gradients:
@@ -468,14 +466,12 @@ def main(args):
                 torch.save(checkpoint, checkpoint_path)
                 logger.info(f"Saved checkpoint to {checkpoint_path}")
 
-    model.eval()  # important! This disables randomized embedding dropout
-    # do any sampling/FID calculation/etc. with ema (or model) in eval mode ...
+    model.eval()  # Disable randomized embedding dropout
 
     logger.info("Done!")
 
 
 if __name__ == "__main__":
-    # Default args here will train DiT-XL/2 with the hyperparameters we used in our paper (except training iters).
     parser = argparse.ArgumentParser()
     parser.add_argument("--results-dir", type=str, default="dit_results")
     parser.add_argument("--model", type=str, default="DDT-XL/1")

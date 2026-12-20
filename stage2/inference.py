@@ -15,8 +15,6 @@ from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
 
 def main(args):
-    # ==========================================
-    # ==========================================
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
@@ -24,8 +22,7 @@ def main(args):
     os.makedirs(args.outdir, exist_ok=True)
     print(f"Starting inference. Output: {args.outdir}")
 
-    # ==========================================
-    # ==========================================
+    # Load models
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
     
@@ -63,8 +60,7 @@ def main(args):
     stats = torch.load(args.stats_path)
     latent_std = stats['std'].to(device).view(1, 16, 16, 1024).permute(0, 3, 1, 2).contiguous()
 
-    # ==========================================
-    # ==========================================
+    # Geodesic sampling
     torch.manual_seed(args.seed)
     
     TRAIN_RADIUS = 32.0 
@@ -94,8 +90,7 @@ def main(args):
                 heun=False,
             ).to(torch.float32)
 
-    # ==========================================
-    # ==========================================
+    # Decode sampled latents
     with torch.no_grad():
         proj_samples = F.normalize(samples, dim=1) * 14
         decoded_images = vae.decode(proj_samples)

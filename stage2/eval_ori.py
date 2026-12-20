@@ -40,16 +40,6 @@ def main():
         model_state_dict = ckpt["model"]
     else:
         model_state_dict = ckpt
-    #188000 0.7 
-    #269000 0.5
-    #273000 0.7  
-    #345000 0.37
-    #350000 0.37
-    #365000 0.39
-    #375000 0.39
-    #385000 0.4
-    #400000 0.4
-    #408000 0.4
 
     model.load_state_dict(model_state_dict, strict=True)
 

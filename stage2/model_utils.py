@@ -125,8 +125,6 @@ class VisionRotaryEmbedding(nn.Module):
         self.register_buffer("freqs_cos", freqs.cos())
         self.register_buffer("freqs_sin", freqs.sin())
 
-        # print('======== shape of rope freq', self.freqs_cos.shape, '========')
-
     def forward(self, t, start_index=0):
         rot_dim = self.freqs_cos.shape[-1]
         end_index = start_index + rot_dim
@@ -174,27 +172,14 @@ class VisionRotaryEmbeddingFast(nn.Module):
         self.register_buffer("freqs_cos", freqs_cos)
         self.register_buffer("freqs_sin", freqs_sin)
 
-        # print('======== shape of rope freq', self.freqs_cos.shape,freqs_sin.shape, '========')
-
     def forward(self, t):
-        # print('======== shape of t', t.shape, '========')
-        _, _, Lt, _ = t.shape # B, num_heads, L, dim
-        L, _ = self.freqs_cos.shape # L, dim
+        _, _, Lt, _ = t.shape  # (B, num_heads, L, dim)
+        L, _ = self.freqs_cos.shape  # (L, dim)
         repeat = Lt // L
         freqs_cos, freqs_sin = self.freqs_cos, self.freqs_sin
         if repeat != 1:
             freqs_cos = freqs_cos.repeat_interleave(repeat, dim=0)
             freqs_sin = freqs_sin.repeat_interleave(repeat, dim=0)
-            # print('======== shape of rope freq', freqs_cos.shape,freqs_sin.shape, '========')
-            # print(f'======== repeat {repeat} times ========')
-            # print(f'======== shape of t {t.shape} ========')
-            # # assert the repeat is twice
-            # #assert repeat == 2, f'repeat should be 2, but got {repeat}'
-            # # check the content of the repeated freqs
-            # # the content at odd index should be the same as the content at even index
-            # assert torch.allclose(freqs_cos[::2], freqs_cos[1::2]), 'repeated freqs_cos are not the same'
-            # assert torch.allclose(freqs_sin[::2], freqs_sin[1::2]), 'repeated freqs_sin are not the same'
-        # apply repeated freqs
         return t * freqs_cos + rotate_half(t) * freqs_sin
 
 

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Auto-guidance ag_scale sweep for ep1000 strong + ep20 weak.
-# Cheap 10k-sample runs to RANK scales; final 50k run done separately at the best scale.
+# Sweep Auto-Guidance scale (ag_scale) using 10k-sample gFID evaluations to select candidate scales
+# prior to full 50k-sample evaluation (run_ag_final.sh).
 cd /path/to/data_root/dinov3_autoencoder
 PY=python
 STRONG=dit_results/012-LightningDiT-XL-1-riemann-qknorm/checkpoints/0001000_ema0995.pt

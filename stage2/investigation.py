@@ -22,15 +22,12 @@ def evaluate_trajectory_and_scale(model, vae, val_loader, device, target_t=0.5, 
     TRAIN_SCALE = 32.0
     num_steps = 50
     
-    # ==========================================================
-    # ==========================================================
     batch = next(iter(val_loader))
     image = batch['image'][:8].to(device)
     y = batch['label'][:8].to(device)
     B = image.shape[0]
 
-    # ==========================================================
-    # ==========================================================
+    # Encode validation batch and project onto the training sphere
     encoded_out = vae.encode(image)
     if isinstance(encoded_out, dict):
         x_raw = encoded_out['patch_tokens']
@@ -41,8 +38,7 @@ def evaluate_trajectory_and_scale(model, vae, val_loader, device, target_t=0.5, 
     
     x0_proj = F.normalize(x0_raw, p=2, dim=1) * TRAIN_SCALE
 
-    # ==========================================================
-    # ==========================================================
+    # Build shifted timestep schedule
     linear_t = torch.linspace(0, 1, num_steps + 1, device=device)
     shifted_t = (shift_val * linear_t) / (1 + (shift_val - 1) * linear_t)
     t_steps = shifted_t.flip(0)  # 1.0 -> 0.0
@@ -50,8 +46,7 @@ def evaluate_trajectory_and_scale(model, vae, val_loader, device, target_t=0.5, 
     idx = torch.argmin(torch.abs(t_steps - target_t))
     start_t = t_steps[idx]
 
-    # ==========================================================
-    # ==========================================================
+    # Initialize noisy spherical latent at start_t
     x1 = torch.randn_like(x0_proj)
     x1 = F.normalize(x1, p=2, dim=1) * TRAIN_SCALE
 
@@ -59,8 +54,7 @@ def evaluate_trajectory_and_scale(model, vae, val_loader, device, target_t=0.5, 
     theta_start = start_t * half_pi
     z = torch.cos(theta_start) * x0_proj + torch.sin(theta_start) * x1
 
-    # ==========================================================
-    # ==========================================================
+    # Geodesic denoising loop
     for i in range(idx, num_steps):
         t_curr = t_steps[i]
         t_next = t_steps[i+1]
@@ -81,8 +75,7 @@ def evaluate_trajectory_and_scale(model, vae, val_loader, device, target_t=0.5, 
         
         z = torch.cos(theta_step) * z + torch.sin(theta_step) * tangent_direction * TRAIN_SCALE
 
-    # ==========================================================
-    # ==========================================================
+    # Evaluate angular error and decode across scales
     cos_sim = F.cosine_similarity(x0_raw, z, dim=1).clamp(-1.0 + 1e-6, 1.0 - 1e-6)
     angle_error_deg = math.degrees(torch.acos(cos_sim).mean().item())
 

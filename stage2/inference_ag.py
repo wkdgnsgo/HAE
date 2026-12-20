@@ -15,8 +15,6 @@ from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
 
 def main(args):
-    # ==========================================
-    # ==========================================
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
@@ -24,13 +22,9 @@ def main(args):
     os.makedirs(args.outdir, exist_ok=True)
     print(f"Starting inference. Output: {args.outdir}")
 
-    # ==========================================
-    # ==========================================
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
-    
-    # ------------------------------------------
-    # ------------------------------------------
+
     print(f"Loading Strong Model ({args.model})...")
     model = LightningDiT_models[args.model](
         input_size=latent_size,
@@ -49,8 +43,6 @@ def main(args):
         
     model.eval().to(device)
 
-    # ------------------------------------------
-    # ------------------------------------------
     print(f"Loading Weak Model ({args.weak_model}) for Auto-Guidance...")
     weak_model = LightningDiT_models[args.weak_model](
         input_size=latent_size,
@@ -69,8 +61,6 @@ def main(args):
         
     weak_model.eval().to(device)
 
-    # ------------------------------------------
-    # ------------------------------------------
     print("Loading DINO-VAE Model...")
     vae = DinoAutoencoderV3_EarlyFusion(
         decoder_cfg=config.decoder,
@@ -84,8 +74,7 @@ def main(args):
     stats = torch.load(args.stats_path)
     latent_std = stats['std'].to(device).view(1, 16, 16, 1024).permute(0, 3, 1, 2).contiguous()
 
-    # ==========================================
-    # ==========================================
+    # Initialize spherical latents
     torch.manual_seed(args.seed)
     
     TRAIN_RADIUS = 32.0 
@@ -104,8 +93,7 @@ def main(args):
     
     print(f"Generating {num_samples} images with labels: {classes}")
 
-    # ==========================================
-    # ==========================================
+    # Geodesic sampling with Auto-Guidance
     with torch.no_grad():
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if args.bf16 else torch.float32):
             samples = riemannian_heun_sampler(
@@ -119,8 +107,7 @@ def main(args):
                 heun=False,
             ).to(torch.float32)
 
-    # ==========================================
-    # ==========================================
+    # Decode sampled latents
     with torch.no_grad():
         proj_samples = F.normalize(samples, dim=1) * 14
         decoded_images = vae.decode(proj_samples)

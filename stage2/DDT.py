@@ -25,9 +25,6 @@ def DDTModulate(x: torch.Tensor, shift: torch.Tensor, scale: torch.Tensor) -> to
         Tensor of shape (B, L_x, D): x * (1 + scale) + shift, 
         with shift and scale repeated to match L_x if necessary.
     """
-    # print("x: ", x.shape)
-    # print("shift: ", shift.shape)
-
     B, Lx, D = x.shape
     _, L, _ = shift.shape
     if Lx % L != 0:
@@ -58,10 +55,8 @@ def DDTGate(x: torch.Tensor, gate: torch.Tensor) -> torch.Tensor:
         raise ValueError(f"L_x ({Lx}) must be divisible by L ({L})")
     repeat = Lx // L
     if repeat != 1:
-        # repeat each of the L segments 'repeat' times along the length dim
-        # print(f"gate shape: {gate.shape}, x shape: {x.shape}")
+        # Repeat each of the L segments 'repeat' times along the sequence dimension.
         gate = gate.repeat_interleave(repeat, dim=1)
-    # apply modulation
     return x * gate
 
 
@@ -113,7 +108,7 @@ class LightningDDTBlock(nn.Module):
         mlp_hidden_dim = int(hidden_size * mlp_ratio)
         def approx_gelu(): return nn.GELU(approximate="tanh")
         if use_swiglu:
-            # here we did not use SwiGLU from xformers because it is not compatible with torch.compile for now.
+            # Use custom SwiGLUFFN for compatibility with torch.compile.
             self.mlp = SwiGLUFFN(hidden_size, int(2/3 * mlp_hidden_dim))
         else:
             self.mlp = Mlp(
@@ -137,7 +132,6 @@ class LightningDDTBlock(nn.Module):
         self.wo_shift = wo_shift
 
     def forward(self, x, c, feat_rope=None):
-        # print("c: ", c.shape)
         if len(c.shape) < len(x.shape):
             c = c.unsqueeze(1)  # (B, 1, C)
         if self.wo_shift:
@@ -240,7 +234,6 @@ class DiTwDDTHead(nn.Module):
         self.t_embedder = GaussianFourierEmbedding(self.encoder_hidden_size)
         self.y_embedder = LabelEmbedder(
             num_classes, self.encoder_hidden_size, class_dropout_prob)
-        # print(f"x_channel_per_token: {x_channel_per_token}, s_channel_per_token: {s_channel_per_token}")
         self.final_layer = DDTFinalLayer(
             self.decoder_hidden_size, 1, x_channel_per_token, use_rmsnorm=use_rmsnorm)
         # Will use fixed sin-cos embedding:
@@ -256,14 +249,12 @@ class DiTwDDTHead(nn.Module):
         if self.use_rope:
             enc_half_head_dim = self.encoder_hidden_size // enc_num_heads // 2
             hw_seq_len = int(sqrt(self.s_embedder.num_patches))
-            # print(f"enc_half_head_dim: {enc_half_head_dim}, hw_seq_len: {hw_seq_len}")
             self.enc_feat_rope = VisionRotaryEmbeddingFast(
                 dim=enc_half_head_dim,
                 pt_seq_len=hw_seq_len,
             )
             dec_half_head_dim = self.decoder_hidden_size // dec_num_heads // 2
             hw_seq_len = int(sqrt(self.x_embedder.num_patches))
-            # print(f"dec_half_head_dim: {dec_half_head_dim}, hw_seq_len: {hw_seq_len}")
             self.dec_feat_rope = VisionRotaryEmbeddingFast(
                 dim=dec_half_head_dim,
                 pt_seq_len=hw_seq_len,
@@ -329,7 +320,6 @@ class DiTwDDTHead(nn.Module):
         x: (N, T, patch_size**2 * C)
         imgs: (N, H, W, C)
         """
-        # c = self.out_channels
         c = self.x_channel_per_token
         p = self.x_embedder.patch_size[0]
         h = w = int(x.shape[1] ** 0.5)
@@ -341,7 +331,6 @@ class DiTwDDTHead(nn.Module):
         return imgs
 
     def forward(self, x, t, y, s=None, mask=None):
-        # x = self.x_embedder(x) + self.pos_embed
         t = self.t_embedder(t)
         y = self.y_embedder(y, self.training)
         c = nn.functional.silu(t + y)
@@ -349,16 +338,11 @@ class DiTwDDTHead(nn.Module):
             s = self.s_embedder(x)
             if self.use_pos_embed:
                 s = s + self.pos_embed
-            # print(f"t shape: {t.shape}, y shape: {y.shape}, c shape: {c.shape}, s shape: {s.shape}, pos_embed shape: {self.pos_embed.shape}")
             for i in range(self.num_encoder_blocks):
                 s = self.blocks[i](s, c, feat_rope=self.enc_feat_rope)
-            # broadcast t to s
             t = t.unsqueeze(1).repeat(1, s.shape[1], 1)
             s = nn.functional.silu(t + s)
         s = self.s_projector(s)
-        ## testing
-        # s = self.s_norm(s)
-        ##
         x = self.x_embedder(x)
         if self.use_pos_embed and self.x_pos_embed is not None:
             x = x + self.x_pos_embed
@@ -376,13 +360,7 @@ class DiTwDDTHead(nn.Module):
         half = x[: len(x) // 2]
         combined = torch.cat([half, half], dim=0)
         model_out = self.forward(combined, t, y)
-        # For exact reproducibility reasons, we apply classifier-free guidance on only
-        # three channels by default. The standard approach to cfg applies it to all channels.
-        # This can be done by uncommenting the following line and commenting-out the line following that.
-        # eps, rest = model_out[:, :self.in_channels], model_out[:, self.in_channels:]
-        eps, rest = model_out[:,
-                              :self.in_channels], model_out[:, self.in_channels:]
-        # eps, rest = model_out[:, :3], model_out[:, 3:]
+        eps, rest = model_out[:, :self.in_channels], model_out[:, self.in_channels:]
         cond_eps, uncond_eps = torch.split(eps, len(eps) // 2, dim=0)
         guid_t_min, guid_t_max = cfg_interval
         assert guid_t_min < guid_t_max, "cfg_interval should be (min, max) with min < max"

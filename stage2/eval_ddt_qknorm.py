@@ -1,19 +1,9 @@
 """
-gFID evaluation for the QK-Norm RFM DiT.
+Distributed gFID evaluation for QK-Norm Riemannian Flow Matching DDT.
 
-Generates 50,000 samples (50 per class x 1000 classes) across all visible GPUs and
-computes FID against the standard ImageNet-256 reference statistics in
-VIRTUAL_imagenet256_labeled.npz (precomputed Inception mu/sigma), via pytorch_fid.
-
-Differences vs the original eval_dit.py:
-  * use_qknorm=True (matches the trained model)
-  * Sample WITHOUT standard CFG. Ordinary classifier-free guidance does not work for
-    the 1024-dim spherical latent; only auto-guidance (weak model) applies. The
-    original eval_dit.py passed cfg_scale=1.2 to riemannian_heun_sampler, which has
-    no such arg and would crash. We call it plainly (no guidance), exactly like
-    inference.py / training validation. (To use auto-guidance, pass a weak_model to
-    riemannian_heun_sampler.)
-  * onnx/onnxsim stubbed so the efficientvit import chain loads.
+Generates 50,000 class-balanced samples (50 per class across 1,000 classes) across
+available GPUs using unguided geodesic sampling on the hypersphere, and computes FID
+against precomputed ImageNet reference statistics via pytorch-fid.
 """
 import os, sys, types, importlib.machinery
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")

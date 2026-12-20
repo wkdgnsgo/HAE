@@ -1,12 +1,6 @@
 """
-Lightning DiT's codes are built from original DiT & SiT.
-(https://github.com/facebookresearch/DiT; https://github.com/willisma/SiT)
-It demonstrates that a advanced DiT together with advanced diffusion skills
-could also achieve a very promising result with 1.35 FID on ImageNet 256 generation.
-
-Enjoy everyone, DiT strikes back!
-
-by Maple (Jingfeng Yao) from HUST-VL
+LightningDiT backbone adapted from LightningDiT (HUST-VL), DiT, and SiT
+(https://github.com/hustvl/LightningDiT; https://github.com/facebookresearch/DiT; https://github.com/willisma/SiT).
 """
 
 import os
@@ -213,7 +207,7 @@ class LightningDiTBlock(nn.Module):
         mlp_hidden_dim = int(hidden_size * mlp_ratio)
         approx_gelu = lambda: nn.GELU(approximate="tanh")
         if use_swiglu:
-            # here we did not use SwiGLU from xformers because it is not compatible with torch.compile for now.
+            # Use custom SwiGLUFFN for compatibility with torch.compile.
             self.mlp = SwiGLUFFN(hidden_size, int(2/3 * mlp_hidden_dim))
         else:
             self.mlp = Mlp(
@@ -405,10 +399,6 @@ class LightningDiT(nn.Module):
             else:
                 x = block(x, c, self.feat_rope)
 
-        # feature_penalty = None
-        # if self.training:
-        #     feature_penalty = torch.mean(x ** 2)
-
         if self.training:
             with torch.no_grad():
                 x_f32 = x.float()
@@ -416,8 +406,6 @@ class LightningDiT(nn.Module):
                 stats["pre_final_min"] = x_f32.min().item()
                 stats["pre_final_mean"] = x_f32.mean().item()
                 stats["pre_final_std"] = x_f32.std().item()
-                # stats["has_nan"] = float(torch.isnan(x).any().item())
-                # stats["has_inf"] = float(torch.isinf(x).any().item())
 
         x = self.final_layer(x, c)
         x = self.unpatchify(x)

@@ -1,7 +1,6 @@
 #!/bin/bash
-# LightningDiT-S/1 weak model at 512 for auto-guidance (pairs with the 512 XL ep100 strong).
-# From scratch, 20 epochs, on-the-fly encoding, global batch 1024 = 128/GPU x accum 2
-# (S itself is tiny; DINOv3 encode dominates memory/compute).
+# Train 512x512 LightningDiT-S/1 (QK-Norm, RFM) weak model for Auto-Guidance:
+# 20 epochs with on-the-fly HAE encoding, global batch 1024 (4 GPUs x 128 micro-batch x 2 accumulation steps).
 set -e
 cd /path/to/data_root/dinov3_autoencoder
 export CUDA_VISIBLE_DEVICES=0,1,2,3

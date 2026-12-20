@@ -205,7 +205,6 @@ class ResidualBlock(nn.Module):
         self.ratio = 1 / np.sqrt(2)
     
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x = x.float()
         return (self.fn(x).add(x)).mul_(self.ratio)
 
 
@@ -230,8 +229,8 @@ class BatchNormLocal(nn.Module):
         shape = x.size()
         x = x.float()
         
-        # Reshape batch into groups.
-        G = np.ceil(x.size(0) / self.virtual_bs).astype(int) # disbale ghostnorm , for there will be division problem when bs % virtual_bs != 0
+        # Group batch elements using ceiling division when batch size is not divisible by virtual_bs.
+        G = np.ceil(x.size(0) / self.virtual_bs).astype(int)
         x = x.view(G, -1, x.size(-2), x.size(-1))
         # Calculate stats.
         mean = x.mean([1, 3], keepdim=True)

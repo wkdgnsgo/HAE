@@ -1,5 +1,4 @@
-"""Quick AE reconstruction gate: zero-shot PSNR at a given resolution using the
-DiT-pipeline AE (ema_model_step_43000.pt). Single GPU, ~N val images. Saves a grid."""
+"""Evaluate autoencoder reconstruction PSNR on a class-balanced ImageNet validation subset and save a visual comparison grid."""
 import os, sys, types, importlib.machinery, argparse
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
 os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")

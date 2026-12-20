@@ -1,7 +1,4 @@
-"""rFID diagnostic: encode->decode ImageNet-val at a given resolution with the DiT-pipeline AE
-(ema_model_step_43000.pt), save reconstructions, and compute FID vs reference stats.
-This measures the AE's gFID *ceiling* at that resolution (clean-latent version).
-Runs on a single GPU so it can share the box with training."""
+"""Compute reconstruction FID (rFID) on ImageNet validation images against reference Inception statistics on a single GPU."""
 import os, sys, types, importlib.machinery, argparse
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
 os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")

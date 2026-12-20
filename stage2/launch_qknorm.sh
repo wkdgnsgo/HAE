@@ -1,5 +1,5 @@
 #!/bin/bash
-# Launch qknorm RFM DiT training: 4x B200, global batch 1024, bf16, from scratch, 20 epochs.
+# Train 256x256 Riemannian Flow Matching DiT (LightningDiT-XL/1 with QK-Norm): 4 GPUs, global batch 1024, bf16.
 set -e
 cd /path/to/data_root/dinov3_autoencoder
 export CUDA_VISIBLE_DEVICES=0,1,2,3

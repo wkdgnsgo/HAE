@@ -29,8 +29,6 @@ def main(args):
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
     
-    # ------------------------------------------
-    # ------------------------------------------
     print(f"Loading Strong Model ({args.model})...")
     model = LightningDiT_models[args.model](
         input_size=latent_size, num_classes=1000,
@@ -45,8 +43,6 @@ def main(args):
         model.load_state_dict(ckpt["model"], strict=True)
     model.eval().to(device)
 
-    # ------------------------------------------
-    # ------------------------------------------
     print(f"Loading Weak Model ({args.weak_model}) for Auto-Guidance...")
     weak_model = LightningDiT_models[args.weak_model](
         input_size=latent_size, num_classes=1000,
@@ -61,16 +57,13 @@ def main(args):
         weak_model.load_state_dict(weak_ckpt["model"], strict=True)
     weak_model.eval().to(device)
 
-    # ------------------------------------------
-    # ------------------------------------------
     print("Loading DINO-VAE Model...")
     vae = DinoAutoencoderV3_EarlyFusion(decoder_cfg=config.decoder, dino_cfg=config.dino)
     vae_state = torch.load(args.vae_ckpt, map_location='cpu', weights_only=False)
     vae.load_state_dict(vae_state, strict=True)
     vae.eval().to(device)
 
-    # ==========================================
-    # ==========================================
+    # Initialize spherical latents
     TRAIN_RADIUS = 32.0 
     
     TARGET_TOTAL = 28
@@ -90,8 +83,7 @@ def main(args):
     
     print(f"Generating {TARGET_TOTAL} images...")
 
-    # ==========================================
-    # ==========================================
+    # Geodesic sampling and decoding
     with torch.no_grad():
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if args.bf16 else torch.float32):
             samples = riemannian_heun_sampler(
@@ -104,8 +96,7 @@ def main(args):
         decoded_images = vae.decode(proj_samples)
         decoded_images = torch.clamp(decoded_images, 0, 1)
 
-    # ==========================================
-    # ==========================================
+    # Assemble multi-scale mosaic grid
     to_pil = T.ToPILImage()
     pil_images = [to_pil(img) for img in decoded_images]
     

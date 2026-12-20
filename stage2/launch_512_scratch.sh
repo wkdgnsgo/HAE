@@ -1,7 +1,6 @@
 #!/bin/bash
-# HAE 512x512 RFM DiT (LightningDiT-XL/1) from scratch, on-the-fly encoding.
-# 4x B200, GLOBAL batch 1024 = 64/GPU x accum 4 (max micro that fits; 128/GPU OOMs).
-# ~379 img/s -> ~56 min/epoch. Initial target 80 epochs (~3.1 days); extend if still improving.
+# Train 512x512 Riemannian Flow Matching DiT (LightningDiT-XL/1) with on-the-fly HAE encoding.
+# Global batch size 1024 (4 GPUs x 64 micro-batch x 4 gradient accumulation steps), bf16.
 set -e
 cd /path/to/data_root/dinov3_autoencoder
 export CUDA_VISIBLE_DEVICES=0,1,2,3

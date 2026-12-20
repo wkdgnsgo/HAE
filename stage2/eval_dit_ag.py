@@ -1,11 +1,11 @@
-# eval_ddt_fm_dist_new.py
+"""Distributed gFID evaluation for Riemannian Flow Matching DiT with Auto-Guidance."""
 
 import argparse
 import os, sys, types, importlib.machinery
 os.environ["CUDA_VISIBLE_DEVICES"] = "0,1,2,3"
 os.environ["TRITON_CACHE_DIR"] = "/path/to/workspace/.triton_cache"
 os.environ["TORCHINDUCTOR_CACHE_DIR"] = "/path/to/workspace/.torchinductor_cache"
-# onnx/onnxsim stubbed so the efficientvit import chain loads (they aren't installed).
+# Stub optional ONNX export modules transitively imported by efficientvit.
 for _m in ("onnx", "onnxsim"):
     try: __import__(_m)
     except Exception:

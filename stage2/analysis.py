@@ -14,8 +14,7 @@ from torchvision import transforms
 def main(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
-    # ==========================================
-    # ==========================================
+    # Load configuration and models
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
     
@@ -35,8 +34,7 @@ def main(args):
     vae.load_state_dict(torch.load(args.vae_ckpt, map_location="cpu", weights_only=False), strict=True)
     vae.eval().to(device)
 
-    # ==========================================
-    # ==========================================
+    # Load validation batch
     imagenet_norm = transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
     _, val_loader = load_imagenet_dataloader(
         dataset_name=config.dataset.name, batch_size=5, num_workers=4
@@ -47,8 +45,7 @@ def main(args):
     labels = batch['label'][:5].to(device)
     images_norm = imagenet_norm(images)
 
-    # ==========================================
-    # ==========================================
+    # Encode images and compute raw latent magnitudes
     print("\n" + "="*50)
     print(" [Analysis 1] Raw latent norm")
     print("="*50)
@@ -72,8 +69,7 @@ def main(args):
         unit_x = raw_latent / raw_magnitudes.unsqueeze(1).clamp(min=1e-6)
         clean_latent = unit_x * 32.0
 
-    # ==========================================
-    # ==========================================
+    # Perturb latents along the geodesic to target_t
     alpha = 8.0
     steps = 50
     t_linear = torch.linspace(1, 0, steps + 1, device=device)
@@ -96,9 +92,7 @@ def main(args):
                  (torch.sin(t_start * omega) / sin_omega) * unit_noise
     z = noisy_unit * 32.0
 
-    # ==========================================
-    # 5. Denoising Loop (Projected Euler)
-    # ==========================================
+    # Geodesic denoising loop (projected Euler)
     print("\nDenoising...")
     with torch.no_grad():
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16 if args.bf16 else torch.float32):
@@ -123,8 +117,7 @@ def main(args):
                     
     denoised_latent = z
 
-    # ==========================================
-    # ==========================================
+    # Compute angular error between clean and denoised latents
     print("\n" + "="*50)
     print(" [Analysis 2] Angular error between original and denoised latents (degrees)")
     print("="*50)
@@ -188,8 +181,7 @@ def main(args):
         print("   (columns: ground truth, clean reconstruction, DiT reconstruction, error heat map)")
         print("   Brighter regions of the heat map have larger angular error.")
 
-    # ==========================================
-    # ==========================================
+    # Analyze spatial angular discontinuity across adjacent patches
     print("\n" + "="*50)
     print(" [Analysis 3] Angular discontinuity between neighbouring patches")
     print("="*50)

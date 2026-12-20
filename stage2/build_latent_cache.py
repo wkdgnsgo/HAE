@@ -137,6 +137,6 @@ if __name__ == "__main__":
     p.add_argument("--world", type=int, default=4)
     p.add_argument("--image-size", type=int, default=256)
     p.add_argument("--batch-size", type=int, default=512, help="loader batch; forward pass is 2x this (orig+flip fused)")
-    p.add_argument("--num-workers", type=int, default=16, help="dataloader workers PER GPU (72 cores / 4)")
+    p.add_argument("--num-workers", type=int, default=16, help="dataloader workers per GPU")
     p.add_argument("--limit", type=int, default=0, help="cap #images (smoke test); 0 = all")
     main(p.parse_args())

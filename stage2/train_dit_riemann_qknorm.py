@@ -1,20 +1,14 @@
 """
-RFM (Riemannian Flow Matching) DiT training — QK-Norm enabled variant.
+Riemannian Flow Matching (RFM) training for LightningDiT with QK-Norm on HAE latents.
 
-Derived from train_dit_riemann.py with these deliberate changes:
-  * use_qknorm=True               (the experiment: enable QK-Norm in attention)
-  * local ImageFolder dataloader  (HF imagenet-1k is gated / offline-unavailable)
-  * bf16 mixed precision          (config intends bf16; ~2x faster on B200)
-  * trained FROM SCRATCH          (qknorm changes architecture -> cannot resume the
-                                    non-qknorm 550-epoch checkpoint)
-  * no wandb dependency           (periodic local PNG grid + log.txt only)
-  * saves both EMA and raw model weights per checkpoint
-
-Everything else (radius=32 sphere, SLERP geodesic target, tangent+radial loss,
-optimizer, EMA decay, timestep shift) is identical to train_dit_riemann.py.
+Key configuration:
+  - Spherical latent manifold of radius R = 32 with geodesic (SLERP) interpolation
+  - Tangent velocity matching objective with radial regularization
+  - QK-Norm enabled in self-attention with bf16 mixed precision
+  - Supports both on-the-fly HAE encoding from a local ImageFolder dataset and precomputed latent caches
 """
 import os, sys, types, importlib.machinery
-# efficientvit.apps transitively imports onnx/onnxsim (export utils we never call); stub them.
+# Stub optional ONNX export modules transitively imported by efficientvit.
 for _m in ("onnx", "onnxsim"):
     try:
         __import__(_m)
@@ -53,7 +47,7 @@ VAE_SCALE = 14.0
 VAE_CKPT = "/path/to/data_root/dinov3_autoencoder/ema_model_step_43000.pt"
 
 
-# ----------------------- helpers (verbatim from train_dit_riemann.py) -----------------------
+# Helper functions
 def compute_geodesic_and_velocity(x0, x1, t, radius=32.0):
     x0 = x0.float(); x1 = x1.float(); t = t.float()
     unit_x0 = x0 / radius; unit_x1 = x1 / radius
@@ -101,7 +95,7 @@ def get_shifted_time(t, alpha=8.0):
     return (alpha * t) / (1 + (alpha - 1) * t)
 
 
-# ----------------------- local validation: sample 8 imgs, save PNG grid -----------------------
+# Validation sampling
 @torch.no_grad()
 def log_validation(model, vae, accelerator, step, exp_dir, latent_size=16):
     device = accelerator.device

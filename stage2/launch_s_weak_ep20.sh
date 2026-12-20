@@ -1,6 +1,6 @@
 #!/bin/bash
-# LightningDiT-S/1 qknorm RFM weak model for auto-guidance: 4x B200, global batch 1024,
-# bf16, from scratch, 20 epochs. Pairs with the strong XL as the weak model.
+# Train 256x256 LightningDiT-S/1 (QK-Norm, RFM) weak model for Auto-Guidance:
+# 4 GPUs, global batch 1024, bf16, 20 epochs.
 set -e
 cd /path/to/data_root/dinov3_autoencoder
 export CUDA_VISIBLE_DEVICES=0,1,2,3
