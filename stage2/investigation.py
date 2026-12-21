@@ -4,7 +4,7 @@ import math
 from utils import load_imagenet_dataloader, center_crop_arr
 from torchvision import transforms
 from omegaconf import OmegaConf
-from DDT import DDT_models
+from lightningdit import LightningDiT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from torchvision.utils import make_grid
 import os
@@ -171,14 +171,7 @@ def main():
     latent_size = 256 // 16
     config = OmegaConf.load('config_stage2.yaml')
     
-    model_20e = DDT_models['DDT-XL/1'](
-        input_size=latent_size,
-        num_classes=1000,
-        use_qknorm=False, use_swiglu=True, use_rope=True, use_rmsnorm=True,
-        wo_shift=False, in_channels=1024
-    )
-
-    model_80e = DDT_models['DDT-XL/1'](
+    model = LightningDiT_models['LightningDiT-XL/1'](
         input_size=latent_size,
         num_classes=1000,
         use_qknorm=False, use_swiglu=True, use_rope=True, use_rmsnorm=True,
@@ -208,10 +201,10 @@ def main():
         num_workers=config.training.num_workers
     )
 
-    ckpt = torch.load("/path/to/data_root/dinov3_autoencoder/dit_results/009-DDT-XL-1-riemann/checkpoints/0000020.pt", map_location="cpu", weights_only=False)
-    model_80e.load_state_dict(ckpt["ema"], strict=True)
+    ckpt = torch.load("/path/to/data_root/dinov3_autoencoder/dit_results/000-LightningDiT-XL-1-riemann-qknorm/checkpoints/0000020_ema0995.pt", map_location="cpu", weights_only=False)
+    model.load_state_dict(ckpt["ema"], strict=True)
 
-    evaluate_trajectory_and_scale(model_80e.to("cuda"), vae, val_loader, "cuda")
+    evaluate_trajectory_and_scale(model.to("cuda"), vae, val_loader, "cuda")
     
 
 if __name__ == '__main__':

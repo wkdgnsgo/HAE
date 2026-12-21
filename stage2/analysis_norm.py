@@ -7,7 +7,7 @@ import argparse
 from tqdm import tqdm
 from omegaconf import OmegaConf
 
-from DDT import DDT_models
+from lightningdit import LightningDiT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from utils import load_imagenet_dataloader
 from torchvision import transforms
@@ -30,7 +30,7 @@ def main(args):
     vae.eval().to(device)
     
     latent_size = args.image_size // 16
-    model = DDT_models[args.model](
+    model = LightningDiT_models[args.model](
         input_size=latent_size, num_classes=1000,
         use_qknorm=False, use_swiglu=True, use_rope=True, use_rmsnorm=True,
         wo_shift=False, in_channels=1024
@@ -164,7 +164,7 @@ if __name__ == "__main__":
     parser.add_argument("--vae_ckpt", type=str, required=True)
     parser.add_argument("--dit_ckpt", type=str, required=True)
     parser.add_argument("--config", type=str, default="config_stage2.yaml")
-    parser.add_argument("--model", type=str, default="DDT-XL/1")
+    parser.add_argument("--model", type=str, default="LightningDiT-XL/1")
     parser.add_argument("--image_size", type=int, default=256)
     args = parser.parse_args()
     main(args)

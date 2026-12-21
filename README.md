@@ -68,7 +68,7 @@ Please refer to the [paper](https://arxiv.org/abs/2601.22904) for full compariso
 | Path | Content |
 | :--- | :--- |
 | [`stage1/`](./stage1) | **Stage 1 — Autoencoder (HAE):** HCPE + directional feature alignment and DinoDisc adversarial decoder training/evaluation |
-| [`stage2/`](./stage2) | **Stage 2 — Generative Modeling (Riemannian Flow Matching):** LightningDiT / DDT training, latent caching, Auto-Guidance, and gFID evaluation |
+| [`stage2/`](./stage2) | **Stage 2 — Generative Modeling (Riemannian Flow Matching):** LightningDiT training, latent caching, Auto-Guidance, and gFID evaluation |
 | [`src/efficientvit/`](./src/efficientvit) | Bundled DC-AE / EfficientViT decoder components |
 
 ## Pretrained Weights
@@ -140,7 +140,7 @@ python -m hae.evaluate --config configs/stage2_gan.yaml \
 
 ## Stage 2: Riemannian Flow Matching Training (`stage2/`)
 
-Stage 2 trains a Diffusion Transformer (`LightningDiT-XL/1` or `DDT-XL/1` with QK-Norm, RoPE, RMSNorm, and SwiGLU) directly on the HAE hyperspherical latent manifold using Riemannian Flow Matching (RFM). Latents are normalized onto a sphere of radius $R = 32$ with geodesic (SLERP) interpolation, tangent-space velocity matching, radial regularization ($\lambda_{\text{radial}} = 0.1$), and logit-normal timestep sampling (shift $\alpha = 8$). See [`stage2/README.md`](./stage2/README.md) for complete documentation.
+Stage 2 trains a Diffusion Transformer (`LightningDiT-XL/1` with QK-Norm, RoPE, RMSNorm, and SwiGLU) directly on the HAE hyperspherical latent manifold using Riemannian Flow Matching (RFM). Latents are normalized onto a sphere of radius $R = 32$ with geodesic (SLERP) interpolation, tangent-space velocity matching, radial regularization ($\lambda_{\text{radial}} = 0.1$), and logit-normal timestep sampling (shift $\alpha = 8$). See [`stage2/README.md`](./stage2/README.md) for complete documentation.
 
 ### 1. Setup
 
@@ -190,16 +190,6 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --batch-size 1024 --num-accumulations 1 \
     --epochs 1000 --num-workers 10
 
-# Train DDT-XL/1 with QK-Norm and Riemannian Flow Matching
-CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
-    --num_processes 4 --num_machines 1 --machine_rank 0 \
-    --mixed_precision bf16 --dynamo_backend no \
-    train_ddt_riemann_qknorm.py \
-    --model DDT-XL/1 \
-    --latent-cache /path/to/latent_cache_train \
-    --batch-size 1024 --num-accumulations 2 \
-    --epochs 80 --num-workers 10
-
 # Train weak model (LightningDiT-S/1, 20 epochs) for Auto-Guidance
 CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --num_processes 4 --num_machines 1 --machine_rank 0 \
@@ -225,7 +215,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
 
 | Setting | Value |
 | :--- | :--- |
-| Backbone | `LightningDiT-XL/1` (or `DDT-XL/1`) with QK-Norm, RoPE, RMSNorm, SwiGLU |
+| Backbone | `LightningDiT-XL/1` with QK-Norm, RoPE, RMSNorm, SwiGLU |
 | Latent manifold | Hypersphere radius $R = 32$ (training), decoded at scale $s = 14$ |
 | Objective | Geodesic tangent velocity MSE + $0.1 \times$ radial penalty |
 | Timestep distribution | Logit-normal with time shift $\alpha = 8$ |
@@ -272,7 +262,7 @@ If you find this work useful for your research, please cite our ICLR 2027 paper:
 
 This project is built upon the following open-source projects. We thank the authors for making their code and models available.
 
-- **[RAE](https://github.com/bytetriper/RAE)**: The DinoDisc discriminator and adversarial decoder training in Stage 1, the DDT architecture in Stage 2, and the ADM-style center-crop evaluation protocol follow the RAE codebase.
+- **[RAE](https://github.com/bytetriper/RAE)**: The DinoDisc discriminator and adversarial decoder training in Stage 1 and the ADM-style center-crop evaluation protocol follow the RAE codebase.
 - **[DC-AE](https://github.com/mit-han-lab/efficientvit)** ([DC-Gen](https://github.com/dc-ai-projects/DC-Gen)): The decoder and EfficientViT blocks in `stage1/hae/models/` and `stage2/model.py` are derived from the DC-AE implementation, and `src/efficientvit/` is bundled from the EfficientViT repository.
 - **[VA-VAE / LightningDiT](https://github.com/hustvl/LightningDiT)**: LightningDiT is used as the diffusion backbone of the Stage 2 generation model, and VA-VAE serves as a baseline.
 - **[DINOv3](https://github.com/facebookresearch/dinov3)**: The pretrained DINOv3 ViT-L/16 is the frozen encoder backbone.

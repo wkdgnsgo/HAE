@@ -12,7 +12,6 @@ import torch.multiprocessing as mp
 from model import DinoAutoencoderV3_EarlyFusion
 from utils import save_images
 from samplers import riemannian_euler_sampler, projected_euler_sampler, riemannian_heun_sampler
-from DDT import DDT_models, DiTwDDTHead
 from lightningdit import LightningDiT_models
 
 from pytorch_fid.fid_score import calculate_fid_given_paths

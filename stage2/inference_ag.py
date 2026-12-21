@@ -10,7 +10,6 @@ from omegaconf import OmegaConf
 from lightningdit import LightningDiT_models
 from safetensors.torch import load_file
 
-from DDT import DDT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
 

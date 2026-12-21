@@ -12,7 +12,6 @@ from lightningdit import LightningDiT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from utils import save_images
 from samplers import riemannian_heun_sampler
-from DDT import DDT_models
 from pytorch_fid.fid_score import calculate_fid_given_paths
 import torch.nn.functional as F
 

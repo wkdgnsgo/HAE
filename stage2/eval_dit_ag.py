@@ -21,7 +21,6 @@ import torch.multiprocessing as mp
 from lightningdit import LightningDiT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from utils import save_images
-from DDT import DDT_models, DiTwDDTHead
 
 from samplers import riemannian_heun_sampler
 

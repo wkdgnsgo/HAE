@@ -10,7 +10,6 @@ from omegaconf import OmegaConf
 from lightningdit import LightningDiT_models
 from safetensors.torch import load_file
 
-from DDT import DDT_models
 from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
 
@@ -26,7 +25,7 @@ def main(args):
     config = OmegaConf.load(args.config)
     latent_size = args.image_size // 16
     
-    print("Loading DDT Model...")
+    print("Loading LightningDiT Model...")
 
     model = LightningDiT_models[args.model](
         input_size=latent_size,

@@ -2,7 +2,7 @@
 
 Training, sampling, Auto-Guidance, and gFID evaluation code for **Stage 2** of the **ICLR 2027** paper **"Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation"** (HAE).
 
-In Stage 2, a Diffusion Transformer (`LightningDiT-XL/1` or `DDT-XL/1` with QK-Norm, RoPE, RMSNorm, and SwiGLU) is trained directly on the hyperspherical latent space of the frozen Stage 1 HAE encoder:
+In Stage 2, a Diffusion Transformer (`LightningDiT-XL/1` with QK-Norm, RoPE, RMSNorm, and SwiGLU) is trained directly on the hyperspherical latent space of the frozen Stage 1 HAE encoder:
 
 - **Spherical manifold:** Per-token HAE latents ($C = 1024$) are $L_2$-normalized onto a sphere of radius $R = 32$ during training and sampling, and rescaled to $s = 14$ prior to DC-AE decoding.
 - **Riemannian Flow Matching (RFM):** Closed-form spherical linear interpolation (SLERP) geodesics connect data latents $x_0$ and isotropic spherical noise $x_1$, trained with tangent-space velocity MSE plus a radial penalty ($\lambda_{\text{radial}} = 0.1$) under shifted logit-normal timesteps ($\alpha = 8$).
@@ -13,16 +13,15 @@ In Stage 2, a Diffusion Transformer (`LightningDiT-XL/1` or `DDT-XL/1` with QK-N
 | File / Script | Purpose |
 | :--- | :--- |
 | `train_dit_riemann_qknorm.py` | Primary RFM training script for `LightningDiT` with QK-Norm (`bf16`, local `ImageFolder` or latent cache) |
-| `train_ddt_riemann_qknorm.py` | Primary RFM training script for `DDT` (`DiTwDDTHead`) with QK-Norm |
 | `build_latent_cache.py`, `latent_cache_dataset.py` | Multi-GPU precomputation and memory-mapped loader for raw + horizontally flipped fp16 HAE latents |
-| `lightningdit.py`, `DDT.py`, `model_utils.py` | `LightningDiT` and `DDT` architectures and attention/normalization primitives |
+| `lightningdit.py` | `LightningDiT` architecture (QK-Norm, RoPE, RMSNorm, SwiGLU) |
 | `samplers.py` | Geodesic exponential-map Euler / Heun sampler (`riemannian_heun_sampler`) with optional Auto-Guidance |
-| `eval_dit_qknorm.py`, `eval_ddt_qknorm.py` | Multi-GPU unguided 50k-sample gFID evaluation |
+| `eval_dit_qknorm.py` | Multi-GPU unguided 50k-sample gFID evaluation |
 | `eval_dit_ag.py`, `run_ag_*.sh` | Multi-GPU Auto-Guidance gFID evaluation and weak-checkpoint / guidance-scale sweep scripts |
 | `inference.py`, `inference_ag.py`, `inference_class.py`, `mosaic_inf.py` | Single-GPU class-conditional sampling, Auto-Guidance visualization, latent-scale comparison, and mosaic generation |
-| `launch_*.sh`, `cache_then_train_ddt.sh` | Reference 4-GPU `accelerate launch` scripts for 256×256, 512×512, weak models, and checkpoint resumption |
+| `launch_*.sh` | Reference 4-GPU `accelerate launch` scripts for 256×256, 512×512, weak models, and checkpoint resumption |
 | `analysis*.py`, `investigation.py`, `magnitude_test.py`, `recon*.py` | Latent norm, angular-error, geodesic-trajectory, and reconstruction rFID/PSNR diagnostics |
-| `train_dit_riemann.py`, `train_ddt_riemann*.py`, `train_dit_fm.py` | Earlier RFM and Euclidean Flow Matching baselines with W&B logging |
+| `train_dit_riemann.py`, `train_dit_fm.py` | Earlier RFM and Euclidean Flow Matching baselines with W&B logging |
 
 ## Setup
 
@@ -46,7 +45,7 @@ Machine-specific dataset and checkpoint paths are written as `/path/to/...` plac
 
 1. `config_stage2.yaml`: set `dino.repo_path` (`./dinov3`) and `dino.weights_path` (path to `dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth`).
 2. `data_local.py`: set `DEFAULT_ROOT` to your local ImageNet-1K root (`<root>/train/<synset>/*.JPEG`).
-3. `train_dit_riemann_qknorm.py`, `train_ddt_riemann_qknorm.py`, `build_latent_cache.py`, `eval_dit_qknorm.py`, `eval_ddt_qknorm.py`: set `VAE_CKPT` to your Stage 1 HAE checkpoint (e.g., `hae_no_smoothing.pt` or your trained Stage 1 EMA checkpoint), `TRAIN_ROOT` to `<imagenet>/train`, and `REF_NPZ` to the ADM ImageNet reference statistics (`VIRTUAL_imagenet256_labeled.npz` or `VIRTUAL_imagenet512.npz`).
+3. `train_dit_riemann_qknorm.py`, `build_latent_cache.py`, `eval_dit_qknorm.py`: set `VAE_CKPT` to your Stage 1 HAE checkpoint (e.g., `hae_no_smoothing.pt` or your trained Stage 1 EMA checkpoint), `TRAIN_ROOT` to `<imagenet>/train`, and `REF_NPZ` to the ADM ImageNet reference statistics (`VIRTUAL_imagenet256_labeled.npz` or `VIRTUAL_imagenet512.npz`).
 
 ## Optional: Precompute HAE Latent Cache
 
@@ -93,21 +92,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
 
 Adjust `--num-accumulations` according to GPU memory (per-GPU micro-batch = `batch_size / (num_processes * num_accumulations)`).
 
-### 2. DDT-XL/1 (256 × 256, QK-Norm)
-
-```bash
-CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
-    --num_processes 4 --num_machines 1 --machine_rank 0 \
-    --mixed_precision bf16 --dynamo_backend no \
-    train_ddt_riemann_qknorm.py \
-    --model DDT-XL/1 \
-    --latent-cache /path/to/latent_cache_train \
-    --batch-size 1024 --num-accumulations 2 \
-    --epochs 80 --num-workers 10 \
-    --log-every 50 --ckpt-every 5 --val-every 1000
-```
-
-### 3. Weak Model for Auto-Guidance (`LightningDiT-S/1`)
+### 2. Weak Model for Auto-Guidance (`LightningDiT-S/1`)
 
 Train a smaller `LightningDiT-S/1` model for 20 epochs to pair with `LightningDiT-XL/1` during Auto-Guidance sampling:
 
@@ -124,7 +109,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --log-every 50 --ckpt-every 5 --val-every 1000
 ```
 
-### 4. High-Resolution Training (512 × 512) and Resuming
+### 3. High-Resolution Training (512 × 512) and Resuming
 
 ```bash
 # 512x512 training from scratch (on-the-fly encoding, 64/GPU x 4 GPUs x 4 accumulation steps = 1024)
@@ -167,14 +152,6 @@ python eval_dit_qknorm.py \
     --num-steps 50 \
     --num-gpus 4 \
     --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz
-
-# Unguided gFID for DDT-XL/1
-python eval_ddt_qknorm.py \
-    --ckpt dit_results/000-DDT-XL-1-riemann-qknorm/checkpoints/0000080_ema0995.pt \
-    --model DDT-XL/1 \
-    --image-size 256 \
-    --num-steps 50 \
-    --num-gpus 4
 
 # Auto-Guidance gFID (strong LightningDiT-XL/1 + weak LightningDiT-S/1)
 python eval_dit_ag.py \
