@@ -1,6 +1,7 @@
 # Hyperspherical Autoencoder for High-Fidelity Image Reconstruction and Generation
 
-[![ICLR 2027](https://img.shields.io/badge/ICLR-2027-4b44ce.svg)](https://arxiv.org/abs/2601.22904)
+[![ICLR 2027](https://img.shields.io/badge/ICLR-2027-4b44ce.svg)](https://openreview.net/forum?id=YjN3W2gCmH)
+[![Project Page](https://img.shields.io/badge/Project-Page-284fe6.svg)](https://hae-iclr-2027.thankfultide8.chatgpt.site/)
 [![arXiv](https://img.shields.io/badge/arXiv-2601.22904-b31b1b.svg)](https://arxiv.org/abs/2601.22904)
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-HAE-yellow)](https://huggingface.co/wkdgnsgo/hae)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
