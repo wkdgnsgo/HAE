@@ -14,7 +14,7 @@ import math
 from dataclasses import dataclass
 from typing import Any, Optional
 from omegaconf import ListConfig, OmegaConf
-from efficientvit.models.nn.ops import EfficientViTBlock
+from efficientvit_compat import EfficientViTBlock
 
 def val2tuple(x: Any, n: int) -> tuple[Any, ...]:
     if isinstance(x, (list, tuple)):

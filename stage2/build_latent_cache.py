@@ -11,14 +11,8 @@ F.normalize(.,dim=1)*32 exactly as in the on-the-fly path.
 ~1.28M imgs x 2 flips x 1024x16x16 x 2 bytes ≈ 1.34 TB total.
 Run: accelerate not needed; uses torch.multiprocessing over 4 GPUs.
 """
-import os, sys, types, importlib.machinery, json, glob, argparse
+import os, json, argparse
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
-for _m in ("onnx", "onnxsim"):
-    try: __import__(_m)
-    except Exception:
-        s=types.ModuleType(_m); s.__spec__=importlib.machinery.ModuleSpec(_m,loader=None); s.__path__=[]
-        if _m=="onnxsim": s.simplify=lambda *a,**k:(None,False)
-        sys.modules[_m]=s
 
 import numpy as np
 import torch
@@ -61,7 +55,7 @@ class EncodeDataset(Dataset):
         return t, tf, label
 
 
-def worker(rank, world, samples, cache_dir, image_size, batch_size, num_workers):
+def worker(rank, world, samples, cache_dir, image_size, batch_size, num_workers, vae_ckpt, config_path):
     torch.cuda.set_device(rank)
     dev = f"cuda:{rank}"
     N = len(samples)
@@ -76,9 +70,9 @@ def worker(rank, world, samples, cache_dir, image_size, batch_size, num_workers)
         print(f"[rank {rank}] already done ({nb} imgs), skipping"); return
 
     from model import DinoAutoencoderV3_EarlyFusion
-    cfg = OmegaConf.load("config_stage2.yaml")
+    cfg = OmegaConf.load(config_path)
     vae = DinoAutoencoderV3_EarlyFusion(decoder_cfg=cfg.decoder, dino_cfg=cfg.dino)
-    vae.load_state_dict(torch.load(VAE_CKPT, map_location="cpu", weights_only=False), strict=True)
+    vae.load_state_dict(torch.load(vae_ckpt, map_location="cpu", weights_only=False), strict=True)
     vae.to(dev).eval()
 
     lat_mm = np.lib.format.open_memmap(lat_path, mode="w+", dtype=np.float16,
@@ -114,7 +108,7 @@ def worker(rank, world, samples, cache_dir, image_size, batch_size, num_workers)
 
 
 def main(args):
-    samples = ImageFolder(TRAIN_ROOT).samples  # deterministic sorted order
+    samples = ImageFolder(args.train_root).samples  # deterministic sorted order
     if args.limit > 0:
         samples = samples[:args.limit]
     os.makedirs(args.cache_dir, exist_ok=True)
@@ -126,7 +120,7 @@ def main(args):
               open(os.path.join(args.cache_dir, "manifest.json"), "w"), indent=2)
     print(f"Caching {N} train images x2 flips on {args.world} GPUs -> {args.cache_dir}")
     mp.spawn(worker, args=(args.world, samples, args.cache_dir, args.image_size,
-                           args.batch_size, args.num_workers),
+                           args.batch_size, args.num_workers, args.vae_ckpt, args.config),
              nprocs=args.world, join=True)
     print("ALL SHARDS DONE")
 
@@ -134,6 +128,9 @@ def main(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--cache-dir", type=str, default="/path/to/data_root/dinov3_autoencoder/latent_cache_train")
+    p.add_argument("--train-root", type=str, default=TRAIN_ROOT, help="ImageNet train folder (<imagenet>/train)")
+    p.add_argument("--vae-ckpt", type=str, default=VAE_CKPT, help="path to Stage 1 HAE checkpoint")
+    p.add_argument("--config", type=str, default="config_stage2.yaml")
     p.add_argument("--world", type=int, default=4)
     p.add_argument("--image-size", type=int, default=256)
     p.add_argument("--batch-size", type=int, default=512, help="loader batch; forward pass is 2x this (orig+flip fused)")

@@ -6,15 +6,9 @@ available GPUs using unguided geodesic sampling on the hypersphere, and computes
 against precomputed ImageNet reference statistics via pytorch-fid. For auto-guidance
 evaluation with a weak model, use `eval_dit_ag.py`.
 """
-import os, sys, types, importlib.machinery
+import os
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
 os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")
-for _m in ("onnx", "onnxsim"):
-    try: __import__(_m)
-    except Exception:
-        s = types.ModuleType(_m); s.__spec__ = importlib.machinery.ModuleSpec(_m, loader=None); s.__path__ = []
-        if _m == "onnxsim": s.simplify = lambda *a, **k: (None, False)
-        sys.modules[_m] = s
 
 import argparse, tempfile
 import torch
@@ -70,7 +64,7 @@ def worker(rank, world_size, args, out_dir):
     model.load_state_dict(ckpt["ema"] if "ema" in ckpt else ckpt["model"])
 
     vae = DinoAutoencoderV3_EarlyFusion(decoder_cfg=config.decoder, dino_cfg=config.dino)
-    vae.load_state_dict(torch.load(VAE_CKPT, map_location="cpu", weights_only=False), strict=True)
+    vae.load_state_dict(torch.load(args.vae_ckpt, map_location="cpu", weights_only=False), strict=True)
     vae.to(device)
 
     total = 1000 * 50
@@ -106,6 +100,7 @@ def main(args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--ckpt", type=str, required=True)
+    p.add_argument("--vae-ckpt", type=str, default=VAE_CKPT, help="path to Stage 1 HAE checkpoint")
     p.add_argument("--config", type=str, default="config_stage2.yaml")
     p.add_argument("--model", type=str, default="LightningDiT-XL/1")
     p.add_argument("--image-size", type=int, default=256)

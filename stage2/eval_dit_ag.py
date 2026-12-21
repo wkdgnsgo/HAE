@@ -1,17 +1,10 @@
 """Distributed gFID evaluation for Riemannian Flow Matching DiT with Auto-Guidance."""
 
 import argparse
-import os, sys, types, importlib.machinery
-os.environ["CUDA_VISIBLE_DEVICES"] = "0,1,2,3"
-os.environ["TRITON_CACHE_DIR"] = "/path/to/workspace/.triton_cache"
-os.environ["TORCHINDUCTOR_CACHE_DIR"] = "/path/to/workspace/.torchinductor_cache"
-# Stub optional ONNX export modules transitively imported by efficientvit.
-for _m in ("onnx", "onnxsim"):
-    try: __import__(_m)
-    except Exception:
-        s = types.ModuleType(_m); s.__spec__ = importlib.machinery.ModuleSpec(_m, loader=None); s.__path__ = []
-        if _m == "onnxsim": s.simplify = lambda *a, **k: (None, False)
-        sys.modules[_m] = s
+import os
+os.environ.setdefault("CUDA_VISIBLE_DEVICES", "0,1,2,3")
+os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
+os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")
 import torch
 import tempfile
 from omegaconf import OmegaConf
@@ -105,7 +98,7 @@ def worker(rank, world_size, args, out_dir):
         decoder_cfg=config.decoder,
         dino_cfg=config.dino,
     )
-    vae_state = torch.load("ema_model_step_43000.pt", map_location="cpu", weights_only=False)
+    vae_state = torch.load(args.vae_ckpt, map_location="cpu", weights_only=False)
     vae.load_state_dict(vae_state, strict=True)
     vae.to(device)
 
@@ -181,6 +174,7 @@ if __name__ == "__main__":
     parser.add_argument("--ag-scale", type=float, default=1.3)
 
     # Common Args
+    parser.add_argument("--vae-ckpt", type=str, default="/path/to/data_root/dinov3_autoencoder/ema_model_step_43000.pt", help="Path to Stage 1 HAE checkpoint")
     parser.add_argument("--config", type=str, default="config_stage2.yaml")
     parser.add_argument("--results-dir", type=str, default="fid_eval")
     parser.add_argument("--image-size", type=int, default=256)

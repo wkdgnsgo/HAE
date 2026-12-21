@@ -69,7 +69,6 @@ Please refer to the [paper](https://arxiv.org/abs/2601.22904) for full compariso
 | :--- | :--- |
 | [`stage1/`](./stage1) | **Stage 1 — Autoencoder (HAE):** HCPE + directional feature alignment and DinoDisc adversarial decoder training/evaluation |
 | [`stage2/`](./stage2) | **Stage 2 — Generative Modeling (Riemannian Flow Matching):** LightningDiT training, latent caching, Auto-Guidance, and gFID evaluation |
-| [`src/efficientvit/`](./src/efficientvit) | Bundled DC-AE / EfficientViT decoder components |
 
 ## Pretrained Weights
 
@@ -144,14 +143,14 @@ Stage 2 trains a Diffusion Transformer (`LightningDiT-XL/1` with QK-Norm, RoPE, 
 
 ### 1. Setup
 
-From the repository root, install dependencies, prepare external model modules (`dinov3` and `LightningDiT`), and configure the dataset and Stage 1 HAE checkpoint paths in `stage2/config_stage2.yaml`, `stage2/data_local.py`, and the Stage 2 scripts (`VAE_CKPT`, `TRAIN_ROOT`, `REF_NPZ`):
+From the repository root, install dependencies, prepare external model modules (`dinov3` and `LightningDiT`), and configure the DINOv3 weights path in `stage2/config_stage2.yaml`:
 
 ```bash
 pip install -r requirements.txt
 cd stage2
 git clone https://github.com/facebookresearch/dinov3.git ./dinov3
 git clone https://github.com/hustvl/LightningDiT.git ./LightningDiT
-export PYTHONPATH="$(pwd)/../src:$(pwd)/LightningDiT:$(pwd):${PYTHONPATH:-}"
+export PYTHONPATH="$(pwd)/LightningDiT:$(pwd):${PYTHONPATH:-}"
 ```
 
 ### 2. Optional: Precompute HAE Latent Cache
@@ -160,6 +159,8 @@ To avoid re-encoding ImageNet-1K through the frozen HAE encoder every epoch, pre
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1,2,3 python build_latent_cache.py \
+    --train-root /path/to/imagenet/train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --cache-dir /path/to/latent_cache_train \
     --world 4 --image-size 256 --batch-size 512 --num-workers 16
 ```
@@ -173,6 +174,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --mixed_precision bf16 --dynamo_backend no \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
+    --data-root /path/to/imagenet \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --image-size 256 \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
@@ -186,6 +189,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
     --latent-cache /path/to/latent_cache_train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
     --epochs 1000 --num-workers 10
@@ -197,6 +201,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-S/1 \
     --latent-cache /path/to/latent_cache_train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
     --epochs 20 --num-workers 10
@@ -207,6 +212,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --mixed_precision bf16 --dynamo_backend no \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
+    --data-root /path/to/imagenet \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --image-size 512 \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 4 \
@@ -227,6 +234,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
 # Unguided 50k gFID evaluation (50 samples/class x 1,000 classes)
 python eval_dit_qknorm.py \
     --ckpt /path/to/0001000_qknorm_ema.pt \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
+    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz \
     --model LightningDiT-XL/1 \
     --image-size 256 --num-steps 50 --num-gpus 4
 
@@ -234,6 +243,8 @@ python eval_dit_qknorm.py \
 python eval_dit_ag.py \
     --ckpt /path/to/0001000_qknorm_ema.pt \
     --weak-ckpt /path/to/0000020_ema0995.pt \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
+    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz \
     --model LightningDiT-XL/1 --weak_model LightningDiT-S/1 \
     --ag-scale 1.1 --samples-per-class 50 --image-size 256 --num-gpus 4
 
@@ -241,7 +252,7 @@ python eval_dit_ag.py \
 python inference_ag.py \
     --ckpt /path/to/strong_ckpt.pt \
     --weak_ckpt /path/to/weak_ckpt.pt \
-    --vae_ckpt /path/to/hae_ckpt.pt \
+    --vae_ckpt /path/to/hae_no_smoothing.pt \
     --ag_scale 1.4 --num_steps 50 --bf16 --outdir inference_outputs
 ```
 
@@ -263,15 +274,13 @@ If you find this work useful for your research, please cite our ICLR 2027 paper:
 This project is built upon the following open-source projects. We thank the authors for making their code and models available.
 
 - **[RAE](https://github.com/bytetriper/RAE)**: The DinoDisc discriminator and adversarial decoder training in Stage 1 and the ADM-style center-crop evaluation protocol follow the RAE codebase.
-- **[DC-AE](https://github.com/mit-han-lab/efficientvit)** ([DC-Gen](https://github.com/dc-ai-projects/DC-Gen)): The decoder and EfficientViT blocks in `stage1/hae/models/` and `stage2/model.py` are derived from the DC-AE implementation, and `src/efficientvit/` is bundled from the EfficientViT repository.
-- **[VA-VAE / LightningDiT](https://github.com/hustvl/LightningDiT)**: LightningDiT is used as the diffusion backbone of the Stage 2 generation model, and VA-VAE serves as a baseline.
+- **[DC-AE](https://github.com/mit-han-lab/efficientvit)** ([DC-Gen](https://github.com/dc-ai-projects/DC-Gen)): The decoder and EfficientViT blocks in `stage1/hae/models/` and `stage2/` are derived from the DC-AE / EfficientViT implementation.
+- **[VA-VAE / LightningDiT](https://github.com/hustvl/LightningDiT)**: LightningDiT is used as the diffusion backbone of the Stage 2 generation model (built upon [DiT](https://github.com/facebookresearch/DiT) and [SiT](https://github.com/willisma/SiT)), and VA-VAE serves as a baseline.
 - **[DINOv3](https://github.com/facebookresearch/dinov3)**: The pretrained DINOv3 ViT-L/16 is the frozen encoder backbone.
 - **[DINO](https://github.com/facebookresearch/dino)**: The pretrained DINO ViT-S/8 is the frozen backbone of the discriminator.
 - **[SigLIP2](https://huggingface.co/google/siglip2-large-patch16-256)**: The optional SigLIP2 vision tower in `stage1/hae/siglip2/` mirrors the Hugging Face `transformers` implementation.
 - **[LPIPS](https://github.com/richzhang/PerceptualSimilarity)** and **[pytorch-fid](https://github.com/mseitzer/pytorch-fid)**: Perceptual loss, rFID, and gFID evaluation.
 - **[guided-diffusion](https://github.com/openai/guided-diffusion)**: The `adm_center_crop` preprocessing and ImageNet FID reference statistics.
-
-The bundled `src/efficientvit/` package additionally contains code derived from [DiT](https://github.com/facebookresearch/DiT), [SiT](https://github.com/willisma/SiT), [U-ViT](https://github.com/baofff/U-ViT), [improved-diffusion](https://github.com/openai/improved-diffusion), [GLIDE](https://github.com/openai/glide-text2im), and [Segment Anything](https://github.com/facebookresearch/segment-anything).
 
 ## License
 

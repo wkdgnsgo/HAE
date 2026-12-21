@@ -2,13 +2,11 @@ import torch
 import torch.nn.functional as F
 import argparse
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "7"
-os.environ["TRITON_CACHE_DIR"] = "/path/to/workspace/.triton_cache"
-os.environ["TORCHINDUCTOR_CACHE_DIR"] = "/path/to/workspace/.torchinductor_cache"
+os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
+os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")
 from torchvision.utils import save_image
 from omegaconf import OmegaConf
 from lightningdit import LightningDiT_models
-from safetensors.torch import load_file
 
 from model import DinoAutoencoderV3_EarlyFusion
 from samplers import riemannian_heun_sampler
@@ -26,38 +24,27 @@ def main(args):
     latent_size = args.image_size // 16
     
     print("Loading LightningDiT Model...")
+    ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+    state_dict = ckpt["ema"] if "ema" in ckpt else ckpt["model"]
+    use_qknorm = any("q_norm" in k for k in state_dict)
 
     model = LightningDiT_models[args.model](
         input_size=latent_size,
         num_classes=1000,
-        use_qknorm=False, use_swiglu=True, use_rope=True, use_rmsnorm=True,
+        use_qknorm=use_qknorm, use_swiglu=True, use_rope=True, use_rmsnorm=True,
         wo_shift=False, in_channels=1024
     )
-    
-    ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-    if "ema" in ckpt:
-        model.load_state_dict(ckpt["ema"], strict=True)
-        print("Loaded EMA weights.")
-    else:
-        model.load_state_dict(ckpt["model"], strict=True)
-        print("No EMA weights found, loaded model weights.")
-        
+    model.load_state_dict(state_dict, strict=True)
     model.eval().to(device)
 
-    print("Loading DINO-VAE Model...")
+    print("Loading HAE Model...")
     vae = DinoAutoencoderV3_EarlyFusion(
         decoder_cfg=config.decoder,
         dino_cfg=config.dino,
     )
-
-    from safetensors.torch import load_file
-
-    vae_state = torch.load(args.vae_ckpt, map_location='cpu', weights_only=False)
+    vae_state = torch.load(args.vae_ckpt, map_location="cpu", weights_only=False)
     vae.load_state_dict(vae_state, strict=True)
     vae.eval().to(device)
-
-    stats = torch.load(args.stats_path)
-    latent_std = stats['std'].to(device).view(1, 16, 16, 1024).permute(0, 3, 1, 2).contiguous()
 
     # Geodesic sampling
     torch.manual_seed(args.seed)
@@ -107,8 +94,7 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt", type=str, required=True, help="Path to DiT checkpoint (.pt)")
-    parser.add_argument("--vae_ckpt", type=str, default="/path/to/data_root/dinov3_autoencoder/output_gan_tau55/ema_model_step_5600.pt", help="Path to VAE checkpoint")
-    parser.add_argument("--stats_path", type=str, default="stats_all_element.pt", help="Path to latent stats")
+    parser.add_argument("--vae_ckpt", type=str, default="/path/to/data_root/dinov3_autoencoder/ema_model_step_43000.pt", help="Path to HAE checkpoint")
     parser.add_argument("--config", type=str, default="config_stage2.yaml", help="Path to config file")
     parser.add_argument("--outdir", type=str, default="inference_outputs", help="Directory to save images")
     

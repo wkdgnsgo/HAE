@@ -7,17 +7,7 @@ Key configuration:
   - QK-Norm enabled in self-attention with bf16 mixed precision
   - Supports both on-the-fly HAE encoding from a local ImageFolder dataset and precomputed latent caches
 """
-import os, sys, types, importlib.machinery
-# Stub optional ONNX export modules transitively imported by efficientvit.
-for _m in ("onnx", "onnxsim"):
-    try:
-        __import__(_m)
-    except Exception:
-        _stub = types.ModuleType(_m); _stub.__spec__ = importlib.machinery.ModuleSpec(_m, loader=None)
-        _stub.__path__ = []
-        if _m == "onnxsim":
-            _stub.simplify = lambda *a, **k: (None, False)
-        sys.modules[_m] = _stub
+import os
 
 os.environ.setdefault("TRITON_CACHE_DIR", "/path/to/workspace/.triton_cache")
 os.environ.setdefault("TORCHINDUCTOR_CACHE_DIR", "/path/to/workspace/.torchinductor_cache")
@@ -148,7 +138,7 @@ def main(args):
     ema = deepcopy(model).to(accelerator.device); requires_grad(ema, False)
 
     vae = DinoAutoencoderV3_EarlyFusion(decoder_cfg=config.decoder, dino_cfg=config.dino)
-    vae.load_state_dict(torch.load(VAE_CKPT, map_location="cpu", weights_only=False), strict=True)
+    vae.load_state_dict(torch.load(args.vae_ckpt, map_location="cpu", weights_only=False), strict=True)
     vae.to(accelerator.device); requires_grad(vae, False); vae.eval()
 
     logger.info(f"DiT(qknorm) Parameters: {sum(p.numel() for p in model.parameters()):,}")
@@ -165,8 +155,8 @@ def main(args):
                                             num_workers=args.num_workers)
         logger.info(f"Using precomputed latent cache: {args.latent_cache} (skips encode)")
     else:
-        train_loader, _ = load_imagenet_local(batch_size=per_proc_bs, image_size=args.image_size,
-                                              num_workers=args.num_workers)
+        train_loader, _ = load_imagenet_local(root=args.data_root, batch_size=per_proc_bs,
+                                              image_size=args.image_size, num_workers=args.num_workers)
     accelerator.wait_for_everyone()
 
     model, opt, train_loader = accelerator.prepare(model, opt, train_loader)
@@ -267,6 +257,8 @@ if __name__ == "__main__":
     p.add_argument("--ckpt-every", type=int, default=5)
     p.add_argument("--val-every", type=int, default=1000)
     p.add_argument("--config", type=str, default="config_stage2.yaml")
+    p.add_argument("--vae-ckpt", type=str, default=VAE_CKPT, help="path to Stage 1 HAE checkpoint")
+    p.add_argument("--data-root", type=str, default="/path/to/data/imagenet", help="ImageNet root directory containing train/")
     p.add_argument("--lambda-radial", type=float, default=0.1, help="weight on radial loss term (0 disables it; radial error still tracked/logged)")
     p.add_argument("--latent-cache", type=str, default=None, help="dir of precomputed HAE latents (skips encode)")
     p.add_argument("--resume", type=str, default=None, help="path to accelerator_resume dir to continue training")

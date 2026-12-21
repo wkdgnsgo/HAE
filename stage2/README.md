@@ -12,16 +12,16 @@ In Stage 2, a Diffusion Transformer (`LightningDiT-XL/1` with QK-Norm, RoPE, RMS
 
 | File / Script | Purpose |
 | :--- | :--- |
-| `train_dit_riemann_qknorm.py` | Primary RFM training script for `LightningDiT` with QK-Norm (`bf16`, local `ImageFolder` or latent cache) |
+| `train_dit_riemann_qknorm.py` | RFM training script for `LightningDiT` with QK-Norm (`bf16`, local `ImageFolder` or latent cache) |
 | `build_latent_cache.py`, `latent_cache_dataset.py` | Multi-GPU precomputation and memory-mapped loader for raw + horizontally flipped fp16 HAE latents |
 | `lightningdit.py` | `LightningDiT` architecture (QK-Norm, RoPE, RMSNorm, SwiGLU) |
+| `model.py`, `efficientvit_compat.py`, `config_stage2.yaml` | Frozen HAE encoder/decoder wrapper and standalone DC-AE / EfficientViT blocks |
 | `samplers.py` | Geodesic exponential-map Euler / Heun sampler (`riemannian_heun_sampler`) with optional Auto-Guidance |
+| `data_local.py`, `utils.py` | Local `ImageFolder` dataloader, ADM `center_crop_arr`, and image export helpers |
 | `eval_dit_qknorm.py` | Multi-GPU unguided 50k-sample gFID evaluation |
-| `eval_dit_ag.py`, `run_ag_*.sh` | Multi-GPU Auto-Guidance gFID evaluation and weak-checkpoint / guidance-scale sweep scripts |
-| `inference.py`, `inference_ag.py`, `inference_class.py`, `mosaic_inf.py` | Single-GPU class-conditional sampling, Auto-Guidance visualization, latent-scale comparison, and mosaic generation |
-| `launch_*.sh` | Reference 4-GPU `accelerate launch` scripts for 256×256, 512×512, weak models, and checkpoint resumption |
-| `analysis*.py`, `investigation.py`, `magnitude_test.py`, `recon*.py` | Latent norm, angular-error, geodesic-trajectory, and reconstruction rFID/PSNR diagnostics |
-| `train_dit_riemann.py`, `train_dit_fm.py` | Earlier RFM and Euclidean Flow Matching baselines with W&B logging |
+| `eval_dit_ag.py`, `run_ag_final.sh` | Multi-GPU Auto-Guidance gFID evaluation |
+| `inference.py`, `inference_ag.py` | Single-GPU class-conditional image sampling (unguided and Auto-Guidance) |
+| `launch_*.sh` | Reference 4-GPU `accelerate launch` scripts for 256×256, 512×512, and Auto-Guidance weak models |
 
 ## Setup
 
@@ -35,17 +35,14 @@ pip install -r ../requirements.txt
 git clone https://github.com/facebookresearch/dinov3.git ./dinov3
 git clone https://github.com/hustvl/LightningDiT.git ./LightningDiT
 
-# 3. Expose bundled EfficientViT (../src) and LightningDiT on PYTHONPATH
-export PYTHONPATH="$(pwd)/../src:$(pwd)/LightningDiT:$(pwd):${PYTHONPATH:-}"
+# 3. Expose LightningDiT on PYTHONPATH
+export PYTHONPATH="$(pwd)/LightningDiT:$(pwd):${PYTHONPATH:-}"
 ```
 
 ### Path Configuration
 
-Machine-specific dataset and checkpoint paths are written as `/path/to/...` placeholders. Before running training or evaluation, update:
-
 1. `config_stage2.yaml`: set `dino.repo_path` (`./dinov3`) and `dino.weights_path` (path to `dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth`).
-2. `data_local.py`: set `DEFAULT_ROOT` to your local ImageNet-1K root (`<root>/train/<synset>/*.JPEG`).
-3. `train_dit_riemann_qknorm.py`, `build_latent_cache.py`, `eval_dit_qknorm.py`: set `VAE_CKPT` to your Stage 1 HAE checkpoint (e.g., `hae_no_smoothing.pt` or your trained Stage 1 EMA checkpoint), `TRAIN_ROOT` to `<imagenet>/train`, and `REF_NPZ` to the ADM ImageNet reference statistics (`VIRTUAL_imagenet256_labeled.npz` or `VIRTUAL_imagenet512.npz`).
+2. Pass `--vae-ckpt` (your Stage 1 HAE checkpoint, e.g., `hae_no_smoothing.pt`), `--data-root` / `--train-root` (your local ImageNet-1K directory), and `--ref-npz` (`VIRTUAL_imagenet256_labeled.npz` or `VIRTUAL_imagenet512.npz`) via CLI flags (or set the default constants at the top of the scripts / `launch_*.sh`).
 
 ## Optional: Precompute HAE Latent Cache
 
@@ -53,6 +50,8 @@ Precomputing HAE latents once eliminates encoder forward passes during Stage 2 t
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1,2,3 python build_latent_cache.py \
+    --train-root /path/to/imagenet/train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --cache-dir /path/to/latent_cache_train \
     --world 4 \
     --image-size 256 \
@@ -71,6 +70,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --mixed_precision bf16 --dynamo_backend no \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
+    --data-root /path/to/imagenet \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --image-size 256 \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
@@ -84,6 +85,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
     --latent-cache /path/to/latent_cache_train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
     --epochs 1000 --num-workers 10 \
@@ -103,6 +105,7 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-S/1 \
     --latent-cache /path/to/latent_cache_train \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 1 \
     --epochs 20 --num-workers 10 \
@@ -118,6 +121,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --mixed_precision bf16 --dynamo_backend no \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
+    --data-root /path/to/imagenet \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --image-size 512 \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 4 \
@@ -130,6 +135,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
     --mixed_precision bf16 --dynamo_backend no \
     train_dit_riemann_qknorm.py \
     --model LightningDiT-XL/1 \
+    --data-root /path/to/imagenet \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
     --image-size 512 \
     --lambda-radial 0.1 \
     --batch-size 1024 --num-accumulations 4 \
@@ -147,35 +154,47 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 accelerate launch \
 # Unguided gFID for LightningDiT-XL/1 (add --heun for 2nd-order geodesic Heun integration)
 python eval_dit_qknorm.py \
     --ckpt dit_results/000-LightningDiT-XL-1-riemann-qknorm/checkpoints/0001000_ema0995.pt \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
+    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz \
     --model LightningDiT-XL/1 \
     --image-size 256 \
     --num-steps 50 \
-    --num-gpus 4 \
-    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz
+    --num-gpus 4
 
 # Auto-Guidance gFID (strong LightningDiT-XL/1 + weak LightningDiT-S/1)
 python eval_dit_ag.py \
     --ckpt /path/to/0001000_ema0995.pt \
     --weak-ckpt /path/to/0000020_ema0995.pt \
+    --vae-ckpt /path/to/hae_no_smoothing.pt \
+    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz \
     --model LightningDiT-XL/1 \
     --weak_model LightningDiT-S/1 \
     --ag-scale 1.1 \
     --samples-per-class 50 \
     --image-size 256 \
-    --num-gpus 4 \
-    --ref-npz /path/to/VIRTUAL_imagenet256_labeled.npz
+    --num-gpus 4
 ```
 
-For quick Auto-Guidance hyperparameter selection, pass `--samples-per-class 10` (10k samples) as shown in `run_ag_sweep.sh` and `run_ag_weak_sweep.sh`, then run full 50k evaluation (`--samples-per-class 50`) as in `run_ag_final.sh`.
+For quick Auto-Guidance scale selection, pass `--samples-per-class 10` (10k samples), then run the full 50k evaluation (`--samples-per-class 50`) as in `run_ag_final.sh`.
 
 ### Class-Conditional Image Generation
 
 ```bash
-# Auto-Guidance sampling for selected ImageNet classes
+# Unguided sampling
+python inference.py \
+    --ckpt /path/to/0001000_qknorm_ema.pt \
+    --vae_ckpt /path/to/hae_no_smoothing.pt \
+    --model LightningDiT-XL/1 \
+    --num_steps 50 \
+    --bf16 \
+    --classes 207 981 985 11 817 292 404 933 \
+    --outdir inference_outputs
+
+# Auto-Guidance sampling
 python inference_ag.py \
-    --ckpt /path/to/strong_ckpt.pt \
-    --weak_ckpt /path/to/weak_ckpt.pt \
-    --vae_ckpt /path/to/hae_ckpt.pt \
+    --ckpt /path/to/0001000_qknorm_ema.pt \
+    --weak_ckpt /path/to/0000020_ema0995.pt \
+    --vae_ckpt /path/to/hae_no_smoothing.pt \
     --model LightningDiT-XL/1 \
     --weak_model LightningDiT-S/1 \
     --ag_scale 1.4 \
